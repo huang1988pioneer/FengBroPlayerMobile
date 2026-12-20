@@ -2,23 +2,23 @@ package com.fengbro.player.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val BgDeep = Color(0xFF0A0A0A)
-val BgApp = Color(0xFF0D0D0D)
-val BgPanel = Color(0xFF161616)
-val BgCard = Color(0xFF1A1A1A)
-val BgElevated = Color(0xFF222222)
-val BgHover = Color(0xFF2A2A2A)
-val BgSelected = Color(0xFF1A2A3A)
-val BgControlBar = Color(0xFF141414)
-val BgStage = Color(0xFF0D0D0D)
+val BgDeep = Color(0xFF060B11)
+val BgApp = Color(0xFF0A1019)
+val BgPanel = Color(0xFF101B28)
+val BgCard = Color(0xFF172332)
+val BgElevated = Color(0xFF1D3041)
+val BgHover = Color(0xFF293B4C)
+val BgSelected = Color(0xFF123D40)
+val BgControlBar = Color(0xFF101C29)
+val BgStage = Color.Black
 
-val Accent = Color(0xFF3B9EFF)
-val AccentSoft = Color(0xFF2B7FD4)
-val AccentGlow = Color(0xFF5CB0FF)
+val Accent = Color(0xFF69E5CB)
+val AccentSoft = Color(0xFF37BFA9)
+val AccentGlow = Color(0xFFA0F6E5)
 
-val TextPrimary = Color(0xFFF0F0F0)
-val TextSecondary = Color(0xFFA8A8A8)
-val TextMuted = Color(0xFF6E6E6E)
-val TextOnAccent = Color(0xFFFFFFFF)
+val TextPrimary = Color(0xFFF4F8FC)
+val TextSecondary = Color(0xFFB8C8D8)
+val TextMuted = Color(0xFF93A8BC)
+val TextOnAccent = Color(0x062220FF)
 
-val BorderSubtle = Color(0xFF2A2A2A)
+val BorderSubtle = Color(0xFF293B4C)

@@ -78,6 +78,7 @@ import com.fengbro.player.ui.GestureHud
 import com.fengbro.player.ui.PlaybackClock
 import com.fengbro.player.ui.PlayerUiState
 import com.fengbro.player.ui.theme.Accent
+import com.fengbro.player.ui.theme.TextOnAccent
 import com.fengbro.player.ui.theme.AccentGlow
 import com.fengbro.player.ui.theme.TextPrimary
 
@@ -245,12 +246,12 @@ private fun CenterPlay(
         modifier = modifier
             .size(sizeDp.dp)
             .clip(CircleShape)
-            .background(Color(0x66000000)),
+            .background(if (playing) Color(0x99000000) else Accent),
     ) {
         Icon(
             imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-            contentDescription = "播放/暫停",
-            tint = Color.White,
+            contentDescription = if (playing) "暫停" else "播放",
+            tint = if (playing) Color.White else TextOnAccent,
             modifier = Modifier.size(40.dp),
         )
     }

@@ -2,7 +2,6 @@ package com.fengbro.player.ui.components
 
 import android.graphics.BitmapFactory
 import android.view.LayoutInflater
-import com.fengbro.player.R
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -16,10 +15,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,16 +29,20 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Swipe
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -53,18 +56,22 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.fengbro.player.R
 import com.fengbro.player.core.gesture.TapZone
 import com.fengbro.player.core.layout.PlayerWindowSpec
 import com.fengbro.player.core.model.RecentPlayEntry
@@ -74,9 +81,13 @@ import com.fengbro.player.ui.rememberPlayerWindowSpec
 import com.fengbro.player.ui.theme.Accent
 import com.fengbro.player.ui.theme.AccentGlow
 import com.fengbro.player.ui.theme.AccentSoft
+import com.fengbro.player.ui.theme.BgApp
 import com.fengbro.player.ui.theme.BgCard
+import com.fengbro.player.ui.theme.BgHover
+import com.fengbro.player.ui.theme.BgSelected
 import com.fengbro.player.ui.theme.BgStage
 import com.fengbro.player.ui.theme.TextMuted
+import com.fengbro.player.ui.theme.TextOnAccent
 import com.fengbro.player.ui.theme.TextPrimary
 import com.fengbro.player.ui.theme.TextSecondary
 
@@ -183,175 +194,133 @@ private fun Landing(
     onOpenStream: () -> Unit,
     onPlayRecent: (RecentPlayEntry) -> Unit,
 ) {
-    val gutter = if (spec.isCompactWidth) 24.dp else 28.dp
-    val vertical = if (spec.isCompactHeight) 16.dp else 28.dp
+    val compact = spec.isCompactHeight
+    val spacing = Arrangement.spacedBy(12.dp)
     Box(
-        modifier = Modifier
-            .fillMaxSize()
+        Modifier.fillMaxSize().background(BgApp)
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = gutter, vertical = vertical),
-        contentAlignment = Alignment.TopCenter,
+            .padding(horizontal = if (spec.isCompactWidth) 20.dp else 28.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        if (spec.landingTwoPane && recents.isNotEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-                LandingActions(
-                    spec = spec,
-                    onOpenFile = onOpenFile,
-                    onOpenFolder = onOpenFolder,
-                    onOpenStream = onOpenStream,
-                    modifier = Modifier
-                        .weight(0.92f)
-                        .fillMaxHeight()
-                        .widthIn(max = 440.dp),
-                    compact = spec.isCompactHeight,
-                )
-                LandingRecents(
-                    recents = recents,
-                    onPlayRecent = onPlayRecent,
-                    modifier = Modifier.weight(1.08f).fillMaxHeight(),
-                    showHeading = !spec.isCompactHeight,
-                )
+        val sources: LazyListScope.() -> Unit = {
+            item {
+                Text(stringResource(R.string.app_name), color = TextPrimary,
+                    fontWeight = FontWeight.Bold, fontSize = if (compact) 22.sp else 28.sp)
             }
-        } else {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = spec.landingMaxWidthDp.dp)
-                    .fillMaxWidth()
-                    .fillMaxHeight(),
-            ) {
-                LandingActions(
-                    spec = spec,
-                    onOpenFile = onOpenFile,
-                    onOpenFolder = onOpenFolder,
-                    onOpenStream = onOpenStream,
-                    modifier = Modifier.fillMaxWidth(),
-                    compact = spec.isCompactHeight,
-                )
-                if (recents.isNotEmpty()) {
-                    LandingRecents(
-                        recents = recents,
-                        onPlayRecent = onPlayRecent,
-                        modifier = Modifier.fillMaxSize().padding(top = if (spec.isCompactHeight) 16.dp else 28.dp),
-                        showHeading = true,
-                    )
+            item {
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                        .background(Brush.horizontalGradient(listOf(Accent, AccentGlow)))
+                        .clickable(role = Role.Button, onClick = onOpenFile),
+                ) {
+                    Record(Modifier.matchParentSize(), atEdge = true)
+                    Column(
+                        Modifier.fillMaxWidth(0.64f).padding(if (compact) 14.dp else 22.dp),
+                    ) {
+                        Icon(Icons.Filled.VideoLibrary, null, tint = TextOnAccent, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.height(if (compact) 8.dp else 32.dp))
+                        Text(stringResource(R.string.open_file), color = TextOnAccent,
+                            fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        if (!compact) Text("本機影片與音樂", color = TextOnAccent, fontSize = 14.sp)
+                    }
+                }
+            }
+            item {
+                Row(horizontalArrangement = spacing) {
+                    SourceButton("資料夾", Icons.Filled.FolderOpen, onOpenFolder, Modifier.weight(1f))
+                    SourceButton("網路串流", Icons.Filled.Link, onOpenStream, Modifier.weight(1f))
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun LandingActions(
-    spec: PlayerWindowSpec,
-    onOpenFile: () -> Unit,
-    onOpenFolder: () -> Unit,
-    onOpenStream: () -> Unit,
-    modifier: Modifier = Modifier,
-    compact: Boolean,
-) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = if (compact) Arrangement.Center else Arrangement.Top,
-    ) {
-        Text(
-            text = stringResource(R.string.app_name),
-            color = TextPrimary,
-            fontSize = if (spec.isCompactWidth) 28.sp else 32.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-            "點一下檔案就能播。手勢和 YouTube、MX、VLC 一樣。",
-            color = TextSecondary,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(top = 8.dp, bottom = if (compact) 16.dp else 28.dp),
-        )
-        Button(
-            onClick = onOpenFile,
-            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White),
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-        ) {
-            Icon(Icons.Filled.VideoLibrary, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.size(8.dp))
-            Text("開啟檔案", fontSize = 16.sp, fontWeight = FontWeight.Medium)
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(top = 10.dp).fillMaxWidth(),
-        ) {
-            OutlinedButton(
-                onClick = onOpenFolder,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.weight(1f).height(48.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-            ) {
-                Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(6.dp))
-                Text("資料夾")
+        val library: LazyListScope.() -> Unit = {
+            item {
+                Text(if (recents.isEmpty()) "播放手勢" else "最近播放",
+                    color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = if (spec.landingTwoPane) 0.dp else 16.dp))
             }
-            OutlinedButton(
-                onClick = onOpenStream,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.weight(1f).height(48.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-            ) {
-                Icon(Icons.Filled.Link, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(6.dp))
-                Text("網路串流")
-            }
-        }
-    }
-}
-
-@Composable
-private fun LandingRecents(
-    recents: List<RecentPlayEntry>,
-    onPlayRecent: (RecentPlayEntry) -> Unit,
-    modifier: Modifier = Modifier,
-    showHeading: Boolean,
-) {
-    Column(modifier = modifier) {
-        if (showHeading) {
-            Text(
-                "最近播放",
-                color = TextSecondary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-        }
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            items(recents.take(12), key = { it.key }) { entry ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(BgCard)
-                        .clickable { onPlayRecent(entry) }
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(entry.title, color = TextPrimary, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            listOf(entry.kindLabel, entry.playedAtText, entry.duration)
-                                .filter { it.isNotBlank() }
-                                .joinToString(" · "),
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+            if (recents.isEmpty()) {
+                item {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(BgCard)) {
+                        GestureTip(Icons.Filled.TouchApp, "雙擊左側或右側", "快退或快轉 10 秒")
+                        GestureTip(Icons.Filled.Swipe, "左右滑動", "調整進度")
+                        GestureTip(Icons.Filled.Brightness6, "左側上下滑動", "調整亮度")
+                        GestureTip(Icons.Filled.VolumeUp, "右側上下滑動", "調整音量")
+                    }
+                }
+            } else {
+                items(recents.take(12), key = { it.key }) { entry ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(BgCard)
+                            .clickable { onPlayRecent(entry) }.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = spacing,
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, null, tint = Accent,
+                            modifier = Modifier.size(40.dp).background(BgSelected, CircleShape).padding(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(entry.title, color = TextPrimary, fontSize = 15.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(listOf(entry.kindLabel, entry.playedAtText, entry.duration)
+                                .filter { it.isNotBlank() }.joinToString(" · "),
+                                color = TextSecondary, fontSize = 12.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
         }
+        val inset = PaddingValues(vertical = if (compact) 12.dp else 24.dp)
+        if (spec.landingTwoPane) {
+            Row(Modifier.widthIn(max = 1000.dp).fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                LazyColumn(Modifier.weight(1f), contentPadding = inset, verticalArrangement = spacing, content = sources)
+                LazyColumn(Modifier.weight(1f), contentPadding = inset, verticalArrangement = spacing, content = library)
+            }
+        } else {
+            LazyColumn(Modifier.widthIn(max = spec.landingMaxWidthDp.dp).fillMaxSize(),
+                contentPadding = inset, verticalArrangement = spacing) {
+                sources()
+                library()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceButton(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier) {
+    Row(
+        modifier.clip(RoundedCornerShape(16.dp)).background(BgCard)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp, vertical = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = Accent, modifier = Modifier.size(22.dp))
+        Text(label, color = TextPrimary, fontSize = 15.sp)
+    }
+}
+
+@Composable
+private fun GestureTip(icon: ImageVector, gesture: String, result: String) {
+    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(icon, null, tint = Accent, modifier = Modifier.size(20.dp))
+        Text(gesture, Modifier.weight(1f), color = TextPrimary, fontSize = 14.sp)
+        Text(result, Modifier.weight(1f), color = TextSecondary, textAlign = TextAlign.End, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun Record(modifier: Modifier, atEdge: Boolean = false) {
+    Canvas(modifier) {
+        val radius = if (atEdge) minOf(size.width * .32f, size.height * .78f) else size.minDimension * .44f
+        val origin = if (atEdge) Offset(size.width * .91f, size.height * .55f) else center
+        drawCircle(Brush.sweepGradient(listOf(BgApp, BgCard, BgApp, BgHover, BgApp, BgCard, BgApp), origin),
+            radius, origin)
+        repeat(18) {
+            drawCircle(Color.White.copy(alpha = .13f), radius * (.37f + it * .034f), origin,
+                style = Stroke(width = radius * .006f))
+        }
+        drawCircle(Accent, radius * .31f, origin)
+        drawCircle(TextOnAccent, radius * .065f, origin)
     }
 }
 
@@ -375,6 +344,7 @@ private fun AudioStage(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(BgSelected, BgApp, Color.Black)))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = if (spec.isCompactWidth) 24.dp else 40.dp),
         verticalArrangement = Arrangement.Center,
@@ -426,7 +396,7 @@ private fun CoverArt(state: PlayerUiState, sizeDp: Int) {
         if (bitmap != null) {
             Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
-            Text("♪", color = Color.White, fontSize = 56.sp)
+            Record(Modifier.fillMaxSize())
         }
     }
 }

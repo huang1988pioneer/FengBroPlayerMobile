@@ -32,6 +32,7 @@ import androidx.compose.ui.window.Dialog
 import com.fengbro.player.ui.PlayerUiState
 import com.fengbro.player.ui.rememberPlayerWindowSpec
 import com.fengbro.player.ui.theme.Accent
+import com.fengbro.player.ui.theme.TextOnAccent
 import com.fengbro.player.ui.theme.BgPanel
 import com.fengbro.player.ui.theme.BorderSubtle
 import com.fengbro.player.ui.theme.TextMuted
@@ -158,7 +159,7 @@ private fun SettingsBody(
                     shape = RoundedCornerShape(999.dp),
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = Accent,
-                        selectedLabelColor = TextPrimary,
+                        selectedLabelColor = TextOnAccent,
                         containerColor = BorderSubtle,
                         labelColor = TextPrimary,
                     ),

@@ -1,5 +1,7 @@
 package com.fengbro.player.ui.components
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -104,10 +106,10 @@ fun PlaylistDock(
                     )
                     Text(state.playlistPositionText, color = TextMuted, fontSize = 11.sp)
                 }
-                SideDockPane.Recent -> Text("最多 50 筆，重開仍可讀取", color = TextMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                SideDockPane.Streams -> Text("網路串流最多 30 筆", color = TextMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                SideDockPane.Recent -> Text("最近 50 筆", color = TextMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                SideDockPane.Streams -> Text("最近 30 筆", color = TextMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
             }
-            Box(modifier = Modifier.weight(1f))
+            if (state.dockPane == SideDockPane.Playlist) Box(modifier = Modifier.weight(1f))
             Text(
                 "清除",
                 color = TextPrimary,
@@ -168,9 +170,9 @@ private fun DockTab(
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(if (active) BgSelected else BgHover.copy(alpha = 0.4f))
-            .clickable(onClick = onClick),
+            .selectable(selected = active, role = Role.Tab, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -187,7 +189,7 @@ private fun PlaylistRow(item: MediaItem, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 1.dp)
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(if (item.isCurrent) BgSelected else ColorTransparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 14.dp),
@@ -200,7 +202,7 @@ private fun PlaylistRow(item: MediaItem, onClick: () -> Unit) {
             modifier = Modifier.width(28.dp),
         )
         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(item.title, color = TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.title, color = if (item.isCurrent) Accent else TextPrimary, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (item.subtitle.isNotBlank()) {
                 Text(item.subtitle, color = TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
