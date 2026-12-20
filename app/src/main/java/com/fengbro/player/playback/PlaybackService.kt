@@ -157,6 +157,7 @@ class PlaybackService : MediaSessionService() {
                 PlaybackProtocol.PLAY_URI -> PlaybackProtocol.playUri(engine, args)
                 PlaybackProtocol.PLAY_RESOLVED -> PlaybackProtocol.playResolved(engine, args)
                 PlaybackProtocol.REFRESH_NOTIFICATION -> {
+                    engine.saveProgress()
                     // Repost the existing media session, never create a second notification.
                     if (engine.hasMedia && engine.player.playWhenReady) triggerNotificationUpdate()
                 }

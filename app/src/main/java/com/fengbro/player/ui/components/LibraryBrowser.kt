@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.fengbro.player.core.media.MediaMetadata
+import com.fengbro.player.core.store.VideoProgress
 import com.fengbro.player.core.model.MediaItem
 import com.fengbro.player.core.model.MediaKind
 import com.fengbro.player.core.model.SideDockPane
@@ -351,8 +353,14 @@ fun LibraryBrowser(
                     CollectionRow(name.substringAfterLast('/'), entries.size, symbol, tile) { group = name }
                 } else items(filtered, key = { it.item.identityKey }) { entry ->
                     val media = entry.item
+                    var progress by remember(media.identityKey, state.recent, revision) {
+                        mutableStateOf(if (media.kind == MediaKind.Video) viewModel.videoProgress(media) else null)
+                    }
                     MediaRow(media, tile, state.current?.identityKey == media.identityKey,
-                        media.identityKey in state.favorites, {
+                        media.identityKey in state.favorites, progress, {
+                            viewModel.clearVideoProgress(media)
+                            progress = null
+                        }, {
                             if (music || local) {
                                 viewModel.playCollection(filtered.map { it.item }, shuffle = false, selected = media)
                             } else viewModel.playLibraryItem(media)
@@ -456,6 +464,7 @@ private fun CollectionRow(name: String, count: Int, icon: ImageVector, tile: Boo
 @Composable
 private fun MediaRow(
     item: MediaItem, tile: Boolean, active: Boolean, favorite: Boolean,
+    progress: VideoProgress?, clearProgress: () -> Unit,
     play: () -> Unit, toggleFavorite: () -> Unit, enqueue: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -465,7 +474,12 @@ private fun MediaRow(
         Box((if (tile) Modifier.fillMaxWidth().aspectRatio(1.65f) else if (video) Modifier.size(98.dp, 60.dp)
             else Modifier.size(48.dp)).clip(RoundedCornerShape(8.dp))) {
             MediaArtwork(item, Modifier.fillMaxSize())
-            if (video) Text(item.duration, Modifier.align(Alignment.BottomEnd).padding(3.dp)
+            if (progress != null) {
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.Black.copy(alpha = .6f))) {
+                    Box(Modifier.fillMaxWidth(progress.fraction).fillMaxHeight().background(Accent))
+                }
+            }
+            if (video) Text(item.duration, Modifier.align(Alignment.BottomEnd).padding(4.dp)
                 .background(Color(0xB8000000), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
                 color = Color.White, fontSize = 11.sp)
         }
@@ -475,12 +489,18 @@ private fun MediaRow(
         if (tile) art()
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!tile) art()
-            EntryLabel(item.title, if (video) item.subtitle else listOf(item.subtitle, item.duration)
-                .filter(String::isNotBlank).joinToString(" · "), Modifier.weight(1f).padding(start = if (tile) 0.dp else 12.dp), active)
+            val detail = when {
+                progress != null -> "上次播放至 ${MediaMetadata.formatDuration(progress.positionMs)}"
+                video -> item.subtitle
+                else -> listOf(item.subtitle, item.duration).filter(String::isNotBlank).joinToString(" · ")
+            }
+            EntryLabel(item.title, detail, Modifier.weight(1f).padding(start = if (tile) 0.dp else 12.dp), active)
             Box {
                 LibraryButton(Icons.Default.MoreVert, "項目選單") { menu = true }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("播放") }, onClick = { menu = false; play() })
+                    if (progress != null) DropdownMenuItem(text = { Text("清除播放進度") },
+                        onClick = { menu = false; clearProgress() })
                     DropdownMenuItem(text = { Text("加入播放清單") }, onClick = { menu = false; enqueue() })
                     DropdownMenuItem(text = { Text(if (favorite) "取消收藏" else "加入收藏") },
                         onClick = { menu = false; toggleFavorite() })

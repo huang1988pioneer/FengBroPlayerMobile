@@ -12,6 +12,7 @@ internal object PlaybackProtocol {
     const val EVENT_NEXT = "com.fengbro.player.event.NEXT"
     const val EVENT_PREVIOUS = "com.fengbro.player.event.PREVIOUS"
 
+    private const val START_MS = "startMs"
     private const val URI = "uri"
     private const val MIME_TYPE = "mimeType"
     private const val SUBTITLE_URI = "subtitleUri"
@@ -38,7 +39,9 @@ internal object PlaybackProtocol {
         artwork: ByteArray?,
         mediaId: String?,
         isVideo: Boolean,
+        startMs: Long,
     ): Bundle = bundleOf(
+        START_MS to startMs,
         URI to uri,
         MIME_TYPE to mimeType,
         SUBTITLE_URI to subtitleUri,
@@ -60,6 +63,7 @@ internal object PlaybackProtocol {
             artwork = args.getByteArray(ARTWORK),
             mediaId = args.getString(MEDIA_ID),
             isVideo = args.getBoolean(IS_VIDEO),
+            startMs = args.getLong(START_MS),
         )
     }
 
@@ -68,7 +72,9 @@ internal object PlaybackProtocol {
         preferVideo: Boolean,
         title: String?,
         artist: String?,
+        startMs: Long,
     ): Bundle = bundleOf(
+        START_MS to startMs,
         PAGE_URL to stream.pageUrl,
         TITLE to (title ?: stream.title),
         PRIMARY_URL to stream.primaryUrl,
@@ -95,6 +101,7 @@ internal object PlaybackProtocol {
         engine.playResolved(
             stream = stream,
             preferVideo = args.getBoolean(PREFER_VIDEO),
+            startMs = args.getLong(START_MS),
             title = args.getString(TITLE),
             artist = args.getString(UPLOADER),
         )

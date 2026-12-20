@@ -40,6 +40,7 @@ import com.fengbro.player.ui.components.PlayerSettingsSheet
 import com.fengbro.player.ui.components.PlayerStage
 import com.fengbro.player.ui.components.PlaylistDock
 import com.fengbro.player.ui.components.TrackMenu
+import com.fengbro.player.ui.components.ResumeDialog
 import com.fengbro.player.ui.components.VideoZoomState
 import com.fengbro.player.ui.theme.Accent
 import com.fengbro.player.ui.theme.BgApp
@@ -315,6 +316,15 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
                 viewModel.closeSettings()
                 viewModel.openNetworkDialog(true)
             },
+        )
+    }
+
+    if (!state.isInPictureInPicture) state.resumeRequest?.let { request ->
+        ResumeDialog(
+            request,
+            onContinue = { viewModel.chooseResume(request, fromStart = false) },
+            onRestart = { viewModel.chooseResume(request, fromStart = true) },
+            onCancel = viewModel::dismissResume,
         )
     }
 

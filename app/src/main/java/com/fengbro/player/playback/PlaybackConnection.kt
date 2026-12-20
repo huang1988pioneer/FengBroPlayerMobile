@@ -104,17 +104,19 @@ class PlaybackConnection(context: Context) {
         artwork: ByteArray? = null,
         mediaId: String? = null,
         isVideo: Boolean = false,
+        startMs: Long = 0,
     ) = send(
         PlaybackProtocol.PLAY_URI,
-        PlaybackProtocol.uriArgs(uri, mimeType, subtitleUri, title, artist, artwork, mediaId, isVideo),
+        PlaybackProtocol.uriArgs(uri, mimeType, subtitleUri, title, artist, artwork, mediaId, isVideo, startMs),
     )
 
-    fun playResolved(stream: ResolvedStream, preferVideo: Boolean, title: String?, artist: String?) =
-        send(PlaybackProtocol.PLAY_RESOLVED, PlaybackProtocol.resolvedArgs(stream, preferVideo, title, artist))
+    fun playResolved(stream: ResolvedStream, preferVideo: Boolean, title: String?, artist: String?, startMs: Long = 0) =
+        send(PlaybackProtocol.PLAY_RESOLVED, PlaybackProtocol.resolvedArgs(stream, preferVideo, title, artist, startMs))
 
     fun pause() = withController(Player::pause)
     fun resume() = withController(Player::play)
     fun stop() = withController {
+        it.pause()
         it.stop()
         it.clearMediaItems()
     }

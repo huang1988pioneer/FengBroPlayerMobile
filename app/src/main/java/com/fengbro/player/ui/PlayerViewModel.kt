@@ -22,6 +22,8 @@ import com.fengbro.player.core.model.MediaKind
 import com.fengbro.player.core.model.RecentPlayEntry
 import com.fengbro.player.core.model.SideDockPane
 import com.fengbro.player.core.playlist.PlaylistManager
+import com.fengbro.player.core.store.VideoProgress
+import com.fengbro.player.data.VideoProgressStore
 import com.fengbro.player.data.PlayerPreferences
 import com.fengbro.player.playback.LocalMetadataReader
 import com.fengbro.player.playback.PageStreamExtractor
@@ -47,6 +49,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var recentEntries: List<RecentPlayEntry> = emptyList()
     private var streamEntries: List<RecentPlayEntry> = emptyList()
     private var libraryReady = false
+    private val progressStore = VideoProgressStore(application)
     private val engine = PlaybackConnection(application)
     val playbackPlayer: StateFlow<Player?> = engine.player
 
@@ -146,8 +149,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     init {
-        engine.onPlayNext = { playNext() }
-        engine.onPlayPrevious = { playPrevious() }
+        // Media session commands can arrive while the screen is locked.
+        engine.onPlayNext = { skip(1, askToResume = false) }
+        engine.onPlayPrevious = { skip(-1, askToResume = false) }
         engine.addListener(playerListener)
         refreshStores()
         viewModelScope.launch {
@@ -312,13 +316,61 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         startItem(item)
     }
 
-    private fun startItem(item: MediaItem, keepMini: Boolean = false) {
+    fun videoProgress(item: MediaItem): VideoProgress? {
+        val source = item.filePath ?: item.sourceUrl ?: return null
+        return progressStore.read(progressStore.key(source))
+    }
+
+    fun clearVideoProgress(item: MediaItem) {
+        val source = item.filePath ?: item.sourceUrl ?: return
+        progressStore.save(progressStore.key(source), null)
+    }
+
+    private fun startItem(
+        item: MediaItem,
+        keepMini: Boolean = false,
+        fullscreen: Boolean = false,
+        askToResume: Boolean = true,
+    ) {
+        val state = _ui.value
+        val current = engine.player.value
+        val point = if (state.current?.identityKey == item.identityKey && state.isVideoStage &&
+            current?.playbackState == Player.STATE_READY && current.isCurrentMediaItemSeekable &&
+            !current.isCurrentMediaItemLive && current.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO) &&
+            (current.currentMediaItem?.mediaId == item.id || item.isNetworkSource && StreamUris.needsExtraction(item.sourceUrl))) {
+            VideoProgress.at(engine.time, engine.length)
+        } else videoProgress(item)
+        if (point != null && askToResume && !state.isInPictureInPicture) {
+            // Keep the previous selection until the user chooses. Never start the new audio behind the dialog.
+            startupCheck?.cancel()
+            extractJob?.cancel()
+            if (engine.hasMedia) engine.pause()
+            _ui.update { it.copy(resumeRequest = ResumeRequest(item, point, fullscreen),
+                isPlaying = false, isPlaylistVisible = false, isSettingsVisible = false) }
+            return
+        }
+        playItem(item, keepMini, fullscreen, point?.positionMs ?: 0L)
+    }
+
+    fun chooseResume(request: ResumeRequest, fromStart: Boolean) {
+        if (_ui.value.resumeRequest !== request) return
+        if (fromStart) clearVideoProgress(request.item)
+        playItem(request.item, fullscreen = request.fullscreen,
+            startMs = if (fromStart) 0L else request.progress.positionMs)
+    }
+
+    fun dismissResume() {
+        _ui.update { it.copy(resumeRequest = null) }
+    }
+
+    private fun playItem(item: MediaItem, keepMini: Boolean = false, fullscreen: Boolean = false, startMs: Long = 0) {
         startupCheck?.cancel()
         endPlayerDrag(cancelled = true)
         isSeeking = false
         extractJob?.cancel()
         val generation = ++selectGeneration
         markCurrent(item, keepMini && item.kind == MediaKind.Audio)
+        if (fullscreen && _ui.value.chrome != ChromeMode.Fullscreen) applyChrome(ChromeMode.Fullscreen)
         _ui.update {
             it.copy(
                 activeKind = item.kind,
@@ -333,8 +385,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         engine.volume = if (_ui.value.isMuted) 0f else _ui.value.volume
         engine.setRate(_ui.value.playbackRate)
         when {
-            item.isLocalFile && item.filePath != null -> playLocal(item, generation)
-            item.isNetworkSource && item.sourceUrl != null -> playNetwork(item, generation)
+            item.isLocalFile && item.filePath != null -> playLocal(item, generation, startMs)
+            item.isNetworkSource && item.sourceUrl != null -> playNetwork(item, generation, startMs)
         }
         recordRecent(item)
     }
@@ -395,10 +447,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         persistPlaylist()
         _ui.update { it.copy(shuffle = shuffle, repeatOne = false) }
         val first = selected ?: if (shuffle) items.random() else items.first()
-        startItem(playlist.findByIdentity(first.filePath, first.sourceUrl) ?: first)
-        if (first.kind == MediaKind.Video && first.videoWidth > first.videoHeight && first.videoHeight > 0) {
-            applyChrome(ChromeMode.Fullscreen)
-        }
+        startItem(
+            playlist.findByIdentity(first.filePath, first.sourceUrl) ?: first,
+            fullscreen = first.kind == MediaKind.Video && first.videoWidth > first.videoHeight && first.videoHeight > 0,
+        )
     }
 
     fun expandPlayer() {
@@ -407,6 +459,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun togglePlay() {
+        if (_ui.value.resumeRequest != null) return
         val current = _ui.value.current
         if (current == null) {
             playlist.firstPlayable()?.let { selectMedia(it) }
@@ -428,7 +481,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             engine.setRate(_ui.value.playbackRate)
             showChrome(autoHide = true)
         } else {
-            selectKeepingMiniPlayer(current)
+            startItem(current, keepMini = _ui.value.minimized)
         }
     }
 
@@ -449,31 +502,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun selectKeepingMiniPlayer(item: MediaItem) {
-        startItem(item, keepMini = _ui.value.minimized)
-    }
+    fun playPrevious() = skip(-1, askToResume = true)
 
-    fun playPrevious() {
-        if (playlist.isEmpty) return
-        val from = playlist.indexOf(_ui.value.current).let { if (it < 0) 0 else it }
-        val prev = playlist.findPlayable(from, -1)
-        if (prev == null) {
-            stopMedia()
-            _ui.update { it.copy(statusMessage = "清單中沒有可播放的媒體") }
-        } else {
-            selectKeepingMiniPlayer(prev)
-        }
-    }
+    fun playNext() = skip(1, askToResume = true)
 
-    fun playNext() {
+    private fun skip(direction: Int, askToResume: Boolean) {
         if (playlist.isEmpty) return
-        val from = playlist.indexOf(_ui.value.current)
-        val next = playlist.findPlayable(from, 1, shuffle = _ui.value.shuffle)
+        val state = _ui.value
+        val index = playlist.indexOf(state.current)
+        val from = if (direction < 0) index.coerceAtLeast(0) else index
+        val next = playlist.findPlayable(from, direction, shuffle = direction > 0 && state.shuffle)
         if (next == null) {
             stopMedia()
             _ui.update { it.copy(statusMessage = "清單中沒有可播放的媒體") }
         } else {
-            selectKeepingMiniPlayer(next)
+            startItem(next, keepMini = state.minimized, askToResume = askToResume)
         }
     }
 
@@ -491,6 +534,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun removeRecent(entry: RecentPlayEntry) {
+        (entry.filePath ?: entry.sourceUrl)?.let { progressStore.save(progressStore.key(it), null) }
         viewModelScope.launch { mediaLibrary.removeRecent(entry) }
         _ui.update { it.copy(statusMessage = "已自最近播放移除：${entry.title}") }
     }
@@ -537,6 +581,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun clearDock() {
         when (_ui.value.dockPane) {
             SideDockPane.Recent -> {
+                progressStore.clear()
                 viewModelScope.launch { mediaLibrary.clearRecents() }
                 _ui.update { it.copy(statusMessage = "已清除最近播放紀錄") }
             }
@@ -887,7 +932,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val name = LocalMetadataReader.displayName(getApplication<Application>().contentResolver, uri)
         _ui.update { it.copy(hasSubtitle = true, subtitleName = name, statusMessage = "已載入字幕：$name") }
         flash("已載入字幕")
-        _ui.value.current?.let { selectMedia(it) }
+        _ui.value.current?.let { playItem(it, startMs = engine.time) }
     }
 
     fun clearSubtitle() {
@@ -898,7 +943,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         persistPlaylist()
         _ui.update { it.copy(hasSubtitle = false, subtitleName = "", statusMessage = "已關閉字幕") }
         flash("已關閉字幕")
-        _ui.value.current?.let { if (it.kind == MediaKind.Video) selectMedia(it) }
+        _ui.value.current?.let { if (it.kind == MediaKind.Video) playItem(it, startMs = engine.time) }
     }
 
     fun attachLyric(uri: Uri) {
@@ -1042,7 +1087,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun playLocal(item: MediaItem, generation: Int) {
+    private fun playLocal(item: MediaItem, generation: Int, startMs: Long) {
         val resolvedSubtitle = resolveSubtitle(item)
         engine.playUri(
             uri = item.filePath!!,
@@ -1051,6 +1096,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             artist = item.subtitle,
             artwork = item.coverArt,
             mediaId = item.id,
+            startMs = startMs,
             isVideo = item.kind == MediaKind.Video,
         )
         _ui.update {
@@ -1073,7 +1119,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun playNetwork(item: MediaItem, generation: Int) {
+    private fun playNetwork(item: MediaItem, generation: Int, startMs: Long) {
         val url = item.sourceUrl ?: return
         if (StreamUris.needsExtraction(url)) {
             _ui.update { it.copy(statusMessage = "正在解析網路串流（${PageStreamExtractor.serviceLabel(url)}）…") }
@@ -1091,7 +1137,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 applyNetworkMetadata(url, resolved.title, resolved.duration, resolved.uploader)
                 engine.playResolved(
-                    resolved,
+                    resolved.copy(pageUrl = url),
+                    startMs = startMs,
                     preferVideo = item.kind == MediaKind.Video,
                     title = resolved.title,
                     artist = resolved.uploader,
@@ -1105,6 +1152,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             title = item.title,
             artist = item.subtitle,
             mediaId = item.id,
+            startMs = startMs,
             isVideo = item.kind == MediaKind.Video,
         )
         _ui.update { it.copy(isPlaying = true, statusMessage = "正在播放網路媒體：${item.title}") }
@@ -1142,6 +1190,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _ui.update {
             it.copy(
                 current = item,
+                resumeRequest = null,
                 screenRotation = if (it.current != null && it.isVideoStage && item.kind == MediaKind.Video) {
                     it.screenRotation
                 } else ScreenRotation.System,
@@ -1175,9 +1224,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun onEndReached() {
         _ui.update { it.copy(isPlaying = false) }
+        if (_ui.value.resumeRequest != null) return
         if (_ui.value.repeatOne) {
-            _ui.value.current?.let(::selectKeepingMiniPlayer)
-        } else if (_ui.value.autoPlay) playNext()
+            _ui.value.current?.let { playItem(it, keepMini = _ui.value.minimized) }
+        } else if (_ui.value.autoPlay) skip(1, askToResume = false)
     }
 
     private fun tickClock() {
@@ -1261,7 +1311,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         requestEnterPip?.invoke()
     }
 
-    fun canEnterPip(): Boolean = !_ui.value.browsing && _ui.value.isVideoStage && _ui.value.current != null
+    fun canEnterPip(): Boolean = _ui.value.resumeRequest == null && !_ui.value.browsing && _ui.value.isVideoStage && _ui.value.current != null
 
     fun setInPictureInPicture(value: Boolean) {
         _ui.update {

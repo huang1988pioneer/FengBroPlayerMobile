@@ -7,6 +7,7 @@ import com.fengbro.player.core.model.MediaItem
 import com.fengbro.player.core.model.MediaKind
 import com.fengbro.player.core.model.RecentPlayEntry
 import com.fengbro.player.core.model.SideDockPane
+import com.fengbro.player.core.store.VideoProgress
 
 data class PlaybackClock(
     val progress: Float = 0f,
@@ -34,7 +35,10 @@ enum class ScreenRotation(val label: String) {
     System("跟隨系統"), Portrait("直向"), Landscape("橫向"),
 }
 
+data class ResumeRequest(val item: MediaItem, val progress: VideoProgress, val fullscreen: Boolean)
+
 data class PlayerUiState(
+    val resumeRequest: ResumeRequest? = null,
     val playlist: List<MediaItem> = emptyList(),
     val recent: List<RecentPlayEntry> = emptyList(),
     val streams: List<RecentPlayEntry> = emptyList(),

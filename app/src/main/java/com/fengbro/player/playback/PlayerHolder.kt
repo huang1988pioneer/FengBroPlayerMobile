@@ -17,6 +17,7 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.fengbro.player.core.model.ResolvedStream
+import com.fengbro.player.data.VideoProgressStore
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToLong
@@ -62,6 +63,7 @@ internal class PlayerHolder(context: Context) {
             volume = 1f
         }
 
+    private val progress = VideoProgressTracker(exoPlayer, VideoProgressStore(appContext))
     val sessionPlayer = PlaylistAwarePlayer(exoPlayer)
     val player: Player get() = sessionPlayer
 
@@ -129,7 +131,9 @@ internal class PlayerHolder(context: Context) {
         artwork: ByteArray? = null,
         mediaId: String? = null,
         isVideo: Boolean = false,
+        startMs: Long = 0,
     ) {
+        progress.beforeChange()
         PlaybackDiagnostics.record("開始載入媒體")
         PlaybackDiagnostics.focus = "未收到焦點異常"
         lastError = null
@@ -148,7 +152,9 @@ internal class PlayerHolder(context: Context) {
                 ),
             )
         }
-        exoPlayer.setMediaItem(builder.build())
+        if (startMs > 0) exoPlayer.setMediaItem(builder.build(), startMs)
+        else exoPlayer.setMediaItem(builder.build())
+        progress.begin(uri)
         if (!subtitleUri.isNullOrBlank()) {
             exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
                 .buildUpon()
@@ -164,7 +170,9 @@ internal class PlayerHolder(context: Context) {
         preferVideo: Boolean,
         title: String? = null,
         artist: String? = null,
+        startMs: Long = 0,
     ) {
+        progress.beforeChange()
         PlaybackDiagnostics.record("開始載入媒體")
         PlaybackDiagnostics.focus = "未收到焦點異常"
         lastError = null
@@ -181,16 +189,19 @@ internal class PlayerHolder(context: Context) {
             val audioItem = MediaItem.fromUri(audioUrl)
             val videoSource = mediaSourceFactory.createMediaSource(videoItem)
             val audioSource = mediaSourceFactory.createMediaSource(audioItem)
-            exoPlayer.setMediaSource(MergingMediaSource(videoSource, audioSource))
+            val merged = MergingMediaSource(videoSource, audioSource)
+            if (startMs > 0) exoPlayer.setMediaSource(merged, startMs) else exoPlayer.setMediaSource(merged)
         } else {
             val url = if (!preferVideo && !audioUrl.isNullOrBlank()) audioUrl else videoUrl
-            exoPlayer.setMediaItem(
-                MediaItem.Builder().setUri(url).setMediaMetadata(metadata).build(),
-            )
+            val item = MediaItem.Builder().setUri(url).setMediaMetadata(metadata).build()
+            if (startMs > 0) exoPlayer.setMediaItem(item, startMs) else exoPlayer.setMediaItem(item)
         }
+        progress.begin(stream.pageUrl)
         exoPlayer.prepare()
         exoPlayer.play()
     }
+
+    fun saveProgress() = progress.save()
 
     fun pause() {
         exoPlayer.pause()
@@ -201,6 +212,7 @@ internal class PlayerHolder(context: Context) {
     }
 
     fun stop() {
+        progress.beforeChange()
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
     }
@@ -243,6 +255,7 @@ internal class PlayerHolder(context: Context) {
     }
 
     fun release() {
+        progress.release()
         sessionPlayer.onPlayNext = null
         sessionPlayer.onPlayPrevious = null
         exoPlayer.release()
