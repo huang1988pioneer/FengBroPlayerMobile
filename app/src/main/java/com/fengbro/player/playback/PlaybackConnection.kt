@@ -38,6 +38,7 @@ class PlaybackConnection(context: Context) {
             object : MediaController.Listener {
                 override fun onDisconnected(controller: MediaController) {
                     listeners.forEach(controller::removeListener)
+                    PlaybackDiagnostics.record("MediaController 中斷連線")
                     _player.value = null
                 }
 
@@ -60,12 +61,15 @@ class PlaybackConnection(context: Context) {
         controllerFuture.addListener(
             {
                 runCatching { controllerFuture.get() }.onSuccess { controller ->
+                    PlaybackDiagnostics.record("MediaController 已連線")
                     _player.value = controller
                     listeners.forEach(controller::addListener)
                     val queued = synchronized(pendingActions) {
                         pendingActions.toList().also { pendingActions.clear() }
                     }
                     queued.forEach { it(controller) }
+                }.onFailure {
+                    PlaybackDiagnostics.record("連線失敗 ${it.javaClass.simpleName}")
                 }
             },
             applicationExecutor,
@@ -148,7 +152,14 @@ class PlaybackConnection(context: Context) {
     }
 
     private fun send(action: String, args: Bundle) = withController { controller ->
-        controller.sendCustomCommand(SessionCommand(action, Bundle.EMPTY), args)
+        val name = action.substringAfterLast('.')
+        PlaybackDiagnostics.record("送出 $name")
+        val result = controller.sendCustomCommand(SessionCommand(action, Bundle.EMPTY), args)
+        result.addListener({
+            val code = runCatching { result.get().resultCode.toString() }
+                .getOrElse { it.javaClass.simpleName }
+            PlaybackDiagnostics.record("$name result=$code")
+        }, applicationExecutor)
     }
 
     private fun withController(action: (MediaController) -> Unit) {

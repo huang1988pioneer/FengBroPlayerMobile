@@ -9,6 +9,9 @@ import android.os.Bundle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaNotification
+import androidx.media3.session.CommandButton
+import com.google.common.collect.ImmutableList
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
@@ -35,16 +38,32 @@ class PlaybackService : MediaSessionService() {
         engine = PlayerHolder(this)
         engine.sessionPlayer.onPlayNext = { notifyAppController(PlaybackProtocol.EVENT_NEXT) }
         engine.sessionPlayer.onPlayPrevious = { notifyAppController(PlaybackProtocol.EVENT_PREVIOUS) }
-        setMediaNotificationProvider(
-            DefaultMediaNotificationProvider.Builder(this)
+        val notifications = DefaultMediaNotificationProvider.Builder(this)
                 .setChannelId(CHANNEL_ID)
                 .setChannelName(R.string.notification_channel)
                 .setNotificationId(NOTIFICATION_ID)
                 .build()
                 .also { provider ->
                     provider.setSmallIcon(R.drawable.ic_stat_play)
-                },
-        )
+                }
+        setMediaNotificationProvider(object : MediaNotification.Provider by notifications {
+            override fun createNotification(
+                mediaSession: MediaSession,
+                mediaButtonPreferences: ImmutableList<CommandButton>,
+                actionFactory: MediaNotification.ActionFactory,
+                onNotificationChangedCallback: MediaNotification.Provider.Callback,
+            ): MediaNotification {
+                // A56 may dismiss the notification during startup. Media3's default
+                // delete intent sends KEYCODE_MEDIA_STOP, even on a system dismissal.
+                fun withoutStop(value: MediaNotification): MediaNotification {
+                    value.notification.deleteIntent = null
+                    return value
+                }
+                return withoutStop(notifications.createNotification(
+                    mediaSession, mediaButtonPreferences, actionFactory,
+                ) { onNotificationChangedCallback.onNotificationChanged(withoutStop(it)) })
+            }
+        })
         mediaSession = MediaSession.Builder(this, engine.player)
             .setId(SESSION_ID)
             .setSessionActivity(sessionActivity)

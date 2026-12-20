@@ -49,6 +49,7 @@ fun PlayerSettingsSheet(
     onClearSubtitle: () -> Unit,
     onOpenLyric: () -> Unit,
     onClearLyric: () -> Unit,
+    onDiagnostics: () -> Unit,
     onToggleInfo: () -> Unit,
     onEnterPip: () -> Unit,
     onStop: () -> Unit,
@@ -77,6 +78,7 @@ fun PlayerSettingsSheet(
                     onClearSubtitle = onClearSubtitle,
                     onOpenLyric = onOpenLyric,
                     onClearLyric = onClearLyric,
+                    onDiagnostics = onDiagnostics,
                     onToggleInfo = onToggleInfo,
                     onEnterPip = onEnterPip,
                     onStop = onStop,
@@ -106,6 +108,7 @@ fun PlayerSettingsSheet(
                 onClearSubtitle = onClearSubtitle,
                 onOpenLyric = onOpenLyric,
                 onClearLyric = onClearLyric,
+                onDiagnostics = onDiagnostics,
                 onToggleInfo = onToggleInfo,
                 onEnterPip = onEnterPip,
                 onStop = onStop,
@@ -134,6 +137,7 @@ private fun SettingsBody(
     onClearSubtitle: () -> Unit,
     onOpenLyric: () -> Unit,
     onClearLyric: () -> Unit,
+    onDiagnostics: () -> Unit,
     onToggleInfo: () -> Unit,
     onEnterPip: () -> Unit,
     onStop: () -> Unit,
@@ -181,6 +185,7 @@ private fun SettingsBody(
                 SheetRow("關閉歌詞", onClearLyric)
             }
         }
+        SheetRow("播放診斷", onDiagnostics)
         SheetRow("影片資訊", onToggleInfo)
         if (state.isVideoStage && state.current != null) {
             SheetRow("子母畫面", onEnterPip)

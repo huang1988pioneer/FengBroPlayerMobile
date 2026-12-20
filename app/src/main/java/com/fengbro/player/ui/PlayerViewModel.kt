@@ -55,6 +55,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _clock = MutableStateFlow(PlaybackClock())
     val clock: StateFlow<PlaybackClock> = _clock.asStateFlow()
 
+    private var startupCheck: Job? = null
     private var selectGeneration = 0
     private var isSeeking = false
     private var seekTarget = 0f
@@ -302,6 +303,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectMedia(item: MediaItem) {
+        startupCheck?.cancel()
+        isSeeking = false
         extractJob?.cancel()
         val generation = ++selectGeneration
         markCurrent(item)
@@ -336,11 +339,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         if (engine.isPlaying) {
+            startupCheck?.cancel()
             engine.pause()
             showChrome(autoHide = false)
             return
         }
-        if (engine.hasMedia) {
+        if (engine.hasMedia && engine.player.value?.playbackState != Player.STATE_IDLE &&
+            engine.player.value?.playbackState != Player.STATE_ENDED) {
             engine.resume()
             engine.setRate(_ui.value.playbackRate)
             showChrome(autoHide = true)
@@ -350,6 +355,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun stopMedia() {
+        startupCheck?.cancel()
         engine.stop()
         engine.stopService()
         _clock.update { PlaybackClock(durationText = _ui.value.current?.duration ?: "00:00") }
@@ -722,8 +728,29 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 closePlaylist()
                 true
             }
+            state.isMediaInfoVisible -> {
+                _ui.update { it.copy(isMediaInfoVisible = false) }
+                true
+            }
             state.chrome == ChromeMode.Fullscreen -> {
                 notifyExitedFullscreen()
+                true
+            }
+            state.current != null -> {
+                ++selectGeneration
+                extractJob?.cancel()
+                hideBarJob?.cancel()
+                stopMedia()
+                isSeeking = false
+                playlist.snapshot.forEach { it.isCurrent = false }
+                _clock.value = PlaybackClock()
+                publishLists(_ui.value.copy(
+                    current = null, activeKind = MediaKind.None, coverBytes = null,
+                    lyrics = emptyList(), hasLyrics = false, localPlaybackError = null,
+                    hasSubtitle = false, subtitleName = "", gestureHud = GestureHud.Hidden,
+                    windowTitle = appName(), statusDetail = "", statusMessage = "就緒",
+                    isChromeVisible = true, isControlBarVisible = true,
+                ))
                 true
             }
             else -> false
@@ -920,7 +947,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 },
             )
         }
-        if (generation != selectGeneration) return
+        startupCheck = viewModelScope.launch {
+            delay(8000)
+            if (generation != selectGeneration || engine.time > 0 || _ui.value.localPlaybackError != null) return@launch
+            val player = engine.player.value
+            if (player?.playbackState == Player.STATE_READY && !player.playWhenReady) return@launch
+            _ui.update { it.copy(isPlaying = false, localPlaybackError = "播放 8 秒後進度仍為 0:00，可重新播放或查看播放診斷。") }
+            showChrome(autoHide = false)
+        }
     }
 
     private fun playNetwork(item: MediaItem, generation: Int) {
@@ -1021,7 +1055,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun tickClock() {
-        if (isSeeking || !_ui.value.isPlaying) return
+        if (isSeeking || !engine.isPlaying) return
         publishClockFromEngine()
     }
 

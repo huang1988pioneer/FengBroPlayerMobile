@@ -8,7 +8,10 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.datasource.DefaultDataSource
@@ -34,7 +37,16 @@ internal class PlayerHolder(context: Context) {
     private val dataSourceFactory = DefaultDataSource.Factory(appContext, httpFactory)
     private val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
 
-    private val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext)
+    // Goldfish may return black textures for AVC on the arm64 emulator.
+    // Keep all device codecs in their platform order, with Goldfish AVC last.
+    private val renderers = DefaultRenderersFactory(appContext).setMediaCodecSelector { mime, secure, tunneled ->
+        val codecs = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneled)
+        if (mime == MimeTypes.VIDEO_H264 && !secure && !tunneled) {
+            codecs.sortedBy { it.name == "c2.goldfish.h264.decoder" }
+        } else codecs
+    }
+
+    private val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext, renderers)
         .setMediaSourceFactory(mediaSourceFactory)
         .setAudioAttributes(
             AudioAttributes.Builder()
@@ -62,8 +74,47 @@ internal class PlayerHolder(context: Context) {
         private set
 
     init {
+        exoPlayer.addAnalyticsListener(object : AnalyticsListener {
+            override fun onAudioDecoderInitialized(
+                eventTime: AnalyticsListener.EventTime, decoderName: String,
+                initializedTimestampMs: Long, initializationDurationMs: Long,
+            ) {
+                PlaybackDiagnostics.decoder = decoderName
+                PlaybackDiagnostics.record("音訊解碼器 $decoderName")
+            }
+        })
         exoPlayer.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                PlaybackDiagnostics.record("${PlaybackDiagnostics.stateName(playbackState)} @ ${exoPlayer.currentPosition} ms")
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                PlaybackDiagnostics.record("isPlaying=$isPlaying @ ${exoPlayer.currentPosition} ms")
+            }
+
+            override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+                PlaybackDiagnostics.focus = if (playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS)
+                    "暫時失去焦點" else "未受焦點事件抑制"
+                PlaybackDiagnostics.record("suppression=$playbackSuppressionReason")
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS)
+                    PlaybackDiagnostics.focus = "失去焦點"
+                PlaybackDiagnostics.record("playWhenReady=$playWhenReady reason=$reason")
+            }
+
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                val group = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+                val index = group?.let { (0 until it.length).firstOrNull(it::isTrackSelected) }
+                val format = if (index != null) group.getTrackFormat(index) else null
+                PlaybackDiagnostics.audio = format?.let {
+                    "${it.sampleMimeType} / ${it.sampleRate} Hz / ${it.channelCount} 聲道"
+                } ?: "—"
+            }
+
             override fun onPlayerError(error: PlaybackException) {
+                PlaybackDiagnostics.failure(error)
                 lastError = error.message ?: error.errorCodeName
             }
         })
@@ -79,6 +130,8 @@ internal class PlayerHolder(context: Context) {
         mediaId: String? = null,
         isVideo: Boolean = false,
     ) {
+        PlaybackDiagnostics.record("開始載入媒體")
+        PlaybackDiagnostics.focus = "未收到焦點異常"
         lastError = null
         httpFactory.setDefaultRequestProperties(emptyMap())
         val builder = MediaItem.Builder().setUri(uri)
@@ -112,6 +165,8 @@ internal class PlayerHolder(context: Context) {
         title: String? = null,
         artist: String? = null,
     ) {
+        PlaybackDiagnostics.record("開始載入媒體")
+        PlaybackDiagnostics.focus = "未收到焦點異常"
         lastError = null
         val headers = mutableMapOf("User-Agent" to USER_AGENT)
         stream.referrer?.let { headers["Referer"] = it }

@@ -10,7 +10,7 @@ Android 版多媒體播放器，移植自 [MusicVideoMediaPlayer](https://github
 |:---:|:---:|:---:|
 | <img src="docs/screenshots/home.png" width="300" alt="鋒兄播放器首頁，提供開啟檔案、資料夾、網路串流與播放手勢提示"> | <img src="docs/screenshots/playback.png" width="300" alt="Android 15 模擬器播放本機 H.264 MP4，顯示播放進度和控制按鈕"> | <img src="docs/screenshots/launcher.png" width="300" alt="鋒兄播放器的薄荷綠唱片與播放符號圖示"> |
 
-[下載 Android 1.4.1 APK](https://github.com/huang1988pioneer/FengBroPlayerMobile/releases/download/android-1.4.1/FengBroPlayerMobile-1.4.1.apk)（Android 8.0 以上）
+[下載 Android 正式版 APK](https://github.com/huang1988pioneer/FengBroPlayerMobile/releases/latest)（Android 8.0 以上）
 
 ## 介面架構
 
@@ -115,3 +115,11 @@ FengBroPlayerMobile/
 ## 來源
 
 移植參考：<https://github.com/huang1988pioneer/MusicVideoMediaPlayer>
+
+## 本機播放與診斷
+
+在播放頁點一下畫面，再選右上角選單中的「播放診斷」。可查看播放位置、緩衝、音訊格式、解碼器、焦點相關事件與最近 100 筆播放事件。複製或匯出報告時會省略檔名、路徑和原始例外訊息。播放啟動後若持續停在 0:00，提示視窗可直接重試、重新選檔或查看診斷。
+
+按返回鍵會先關閉當前面板或退出全螢幕，再按返回可停止播放並回首頁，保留清單及最近播放。移除通知不會停止播放，需要停止時請使用播放器選單。
+
+測試本機音訊可使用 `ANDROID_SERIAL=<裝置> bash scripts/check-local-audio.sh content://media/external/audio/media/<編號>`，請換成測試裝置上長於 20 秒的音訊 URI。腳本會核對 MediaSession 實際位置並按返回鍵。

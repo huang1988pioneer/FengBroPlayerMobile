@@ -40,6 +40,7 @@ import com.fengbro.player.ui.theme.BgPanel
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerScreen(viewModel: PlayerViewModel) {
+    var diagnostics by remember { mutableStateOf(false) }
     val state by viewModel.ui.collectAsStateWithLifecycle()
     val clock by viewModel.clock.collectAsStateWithLifecycle()
     val player by viewModel.playbackPlayer.collectAsStateWithLifecycle()
@@ -77,11 +78,23 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
     fun launchSubtitle() = openSubtitle.launch(arrayOf("application/*", "text/*", "*/*"))
     fun launchLyric() = openLyric.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
 
-    if (!state.isInPictureInPicture) state.localPlaybackError?.let { message ->
+    if (diagnostics && !state.isInPictureInPicture) {
+        PlaybackReportDialog(state.current, player) { diagnostics = false }
+    }
+    if (!state.isInPictureInPicture && !diagnostics) state.localPlaybackError?.let { message ->
         AlertDialog(
             onDismissRequest = viewModel::dismissLocalError,
             title = { Text("無法播放本機檔案") },
-            text = { Text(message) },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    Text(message)
+                    TextButton(onClick = { diagnostics = true }) { Text("播放診斷") }
+                    TextButton(onClick = {
+                        viewModel.dismissLocalError()
+                        state.current?.let(viewModel::selectMedia)
+                    }) { Text("重新播放") }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.dismissLocalError()
@@ -226,6 +239,10 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
                 viewModel.clearLyric()
                 viewModel.closeSettings()
             },
+            onDiagnostics = {
+                viewModel.closeSettings()
+                diagnostics = true
+            },
             onToggleInfo = {
                 viewModel.toggleMediaInfo()
                 viewModel.closeSettings()
@@ -303,7 +320,7 @@ private fun NetworkUrlDialog(
 
 private fun shouldHandleBack(state: PlayerUiState): Boolean {
     if (state.isInPictureInPicture) return false
-    return state.isControlsLocked ||
+    return state.current != null || state.isMediaInfoVisible || state.isControlsLocked ||
         state.isSettingsVisible ||
         state.isPlaylistVisible ||
         state.chrome == ChromeMode.Fullscreen
