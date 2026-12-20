@@ -56,6 +56,7 @@ internal class PlayerHolder(context: Context) {
                 .build(),
             true,
         )
+        .setWakeMode(C.WAKE_MODE_LOCAL)
         .setHandleAudioBecomingNoisy(true)
         .build()
         .apply {

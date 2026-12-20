@@ -108,6 +108,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
 
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            // A seek from the notification can happen while the clock ticker is paused.
+            if (!isSeeking && reason == Player.DISCONTINUITY_REASON_SEEK) publishClockFromEngine()
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_ENDED) onEndReached()
             if (playbackState == Player.STATE_READY) {
@@ -454,7 +463,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun expandPlayer() {
-        _ui.update { it.copy(minimized = false) }
+        _ui.update { it.copy(minimized = false, isPlaylistVisible = false) }
         showChrome()
     }
 
@@ -888,7 +897,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
             state.current != null && state.isAudioStage && !state.minimized -> {
                 hideBarJob?.cancel()
+                isSeeking = false
                 _ui.update { it.copy(minimized = true, gestureHud = GestureHud.Hidden) }
+                engine.refreshNotification()
                 true
             }
             state.current != null && !state.minimized -> {

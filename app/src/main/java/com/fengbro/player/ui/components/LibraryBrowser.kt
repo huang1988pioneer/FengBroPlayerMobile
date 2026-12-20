@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.fengbro.player.core.media.MediaMetadata
 import com.fengbro.player.core.store.VideoProgress
@@ -514,18 +515,56 @@ private fun MediaRow(
 @Composable
 private fun MiniPlayer(state: PlayerUiState, viewModel: PlayerViewModel) {
     val current = state.current ?: return
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(28.dp))
-        .background(Ink).clickable(onClick = viewModel::expandPlayer).semantics { contentDescription = "展開播放器" }
-        .padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
-        MediaArtwork(current, Modifier.size(46.dp).clip(CircleShape))
-        Text(current.title, Modifier.weight(1f).padding(horizontal = 10.dp), color = Color.White,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
-        IconButton(onClick = viewModel::togglePlay) {
-            Icon(if (state.isPlaying) Icons.Default.PauseCircleOutline else Icons.Default.PlayCircleOutline,
-                if (state.isPlaying) "暫停" else "播放", Modifier.size(30.dp), Accent)
-        }
-        IconButton(onClick = { viewModel.showDock(SideDockPane.Playlist) }) {
-            Icon(Icons.AutoMirrored.Filled.PlaylistPlay, "播放佇列", tint = Color.White)
+    val clock by viewModel.clock.collectAsStateWithLifecycle()
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        val compact = maxWidth < 350.dp
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Ink)
+                .padding(start = 7.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                Modifier.weight(1f).heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClick = viewModel::expandPlayer)
+                    .semantics { contentDescription = "展開播放器" },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    MediaArtwork(current, Modifier.size(40.dp).clip(CircleShape))
+                    CircularProgressIndicator(
+                        progress = { clock.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.size(48.dp),
+                        color = Accent,
+                        strokeWidth = 2.dp,
+                        trackColor = Color.White.copy(alpha = .24f),
+                    )
+                }
+                Column(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp)) {
+                    Text(current.title, color = Color.White, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
+                    Text(
+                        if (compact || clock.durationMs <= 0) clock.positionText
+                        else "${clock.positionText} / ${clock.durationText}",
+                        color = Color(0xFFC2D2E6), fontSize = 12.sp, maxLines = 1,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                    )
+                }
+            }
+            if (!compact) {
+                IconButton(onClick = viewModel::playPrevious) {
+                    Icon(Icons.Default.SkipPrevious, "上一首", tint = Color.White)
+                }
+            }
+            IconButton(onClick = viewModel::togglePlay) {
+                Icon(if (state.isPlaying) Icons.Default.PauseCircle else Icons.Default.PlayCircle,
+                    if (state.isPlaying) "暫停" else "播放", Modifier.size(40.dp), Accent)
+            }
+            IconButton(onClick = viewModel::playNext) {
+                Icon(Icons.Default.SkipNext, "下一首", tint = Color.White)
+            }
+            IconButton(onClick = { viewModel.showDock(SideDockPane.Playlist) }) {
+                Icon(Icons.AutoMirrored.Filled.PlaylistPlay, "播放佇列", tint = Color.White)
+            }
         }
     }
 }

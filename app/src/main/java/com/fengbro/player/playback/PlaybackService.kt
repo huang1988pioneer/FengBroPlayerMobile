@@ -33,6 +33,7 @@ class PlaybackService : MediaSessionService() {
             this,
             0,
             Intent(this, MainActivity::class.java)
+                .setAction(ACTION_SHOW_PLAYER)
                 .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -172,6 +173,7 @@ class PlaybackService : MediaSessionService() {
         const val CHANNEL_ID = "fengbro_playback"
         const val SESSION_ID = "fengbro"
         const val NOTIFICATION_ID = 0xFB01
+        const val ACTION_SHOW_PLAYER = "com.fengbro.player.action.SHOW_PLAYER"
         const val ACTION_PIP_TOGGLE = "com.fengbro.player.action.PIP_TOGGLE"
         const val ACTION_PIP_NEXT = "com.fengbro.player.action.PIP_NEXT"
         const val ACTION_PIP_PREV = "com.fengbro.player.action.PIP_PREV"

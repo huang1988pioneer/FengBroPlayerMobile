@@ -19,6 +19,7 @@ import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -102,6 +103,11 @@ class MainActivity : ComponentActivity() {
             }
             FengBroTheme {
                 if (introFinished) {
+                    // ACTION_VIEW tasks otherwise finish on Back and lose the queue controller.
+                    // Register first so nested library routes and panels still handle Back first.
+                    BackHandler(enabled = state.minimized && state.hasMedia && state.isAudioStage) {
+                        moveTaskToBack(true)
+                    }
                     PlayerScreen(viewModel)
                 } else {
                     PlayerIntro {
@@ -229,6 +235,11 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncoming(intent: Intent?) {
         if (intent == null) return
+        if (intent.action == PlaybackService.ACTION_SHOW_PLAYER) {
+            // The session is already playing. Do not import its URI again.
+            if (viewModel.ui.value.minimized) viewModel.expandPlayer()
+            return
+        }
         val uris = buildList {
             intent.data?.let(::add)
             intent.clipData?.let { clip ->
