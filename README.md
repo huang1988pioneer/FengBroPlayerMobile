@@ -10,7 +10,7 @@ Android 版多媒體播放器，移植自 [MusicVideoMediaPlayer](https://github
 |:---:|:---:|:---:|
 | <img src="docs/screenshots/home.png" width="300" alt="鋒兄播放器首頁，提供開啟檔案、資料夾、網路串流與播放手勢提示"> | <img src="docs/screenshots/playback.png" width="300" alt="Android 15 模擬器播放本機 H.264 MP4，顯示播放進度和控制按鈕"> | <img src="docs/screenshots/launcher.png" width="300" alt="鋒兄播放器的薄荷綠唱片與播放符號圖示"> |
 
-[下載新版介面預覽 APK](https://github.com/huang1988pioneer/FengBroPlayerMobile/releases/download/ui-preview-1.4.0/FengBroPlayerMobile-1.4.0-debug.apk)（Android 8.0 以上，Debug 測試版）
+[下載 Android 1.4.1 APK](https://github.com/huang1988pioneer/FengBroPlayerMobile/releases/download/android-1.4.1/FengBroPlayerMobile-1.4.1.apk)（Android 8.0 以上）
 
 ## 介面架構
 

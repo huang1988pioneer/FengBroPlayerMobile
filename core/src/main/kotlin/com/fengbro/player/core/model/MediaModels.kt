@@ -35,7 +35,7 @@ data class MediaItem(
     var title: String,
     var subtitle: String = "",
     var duration: String = "--:--",
-    val kind: MediaKind,
+    var kind: MediaKind,
     val filePath: String? = null,
     val sourceUrl: String? = null,
     val coverHue: Int = 200,

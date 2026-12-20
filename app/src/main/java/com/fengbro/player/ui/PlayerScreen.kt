@@ -77,6 +77,23 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
     fun launchSubtitle() = openSubtitle.launch(arrayOf("application/*", "text/*", "*/*"))
     fun launchLyric() = openLyric.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
 
+    if (!state.isInPictureInPicture) state.localPlaybackError?.let { message ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissLocalError,
+            title = { Text("無法播放本機檔案") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.dismissLocalError()
+                    launchOpenMedia()
+                }) { Text("重新選取檔案") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissLocalError) { Text("關閉") }
+            },
+        )
+    }
+
     BackHandler(enabled = shouldHandleBack(state)) {
         viewModel.consumeBack()
     }

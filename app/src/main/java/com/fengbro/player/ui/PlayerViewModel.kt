@@ -5,7 +5,9 @@ import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import com.fengbro.player.FengBroApp
 import com.fengbro.player.core.gesture.DragKind
 import com.fengbro.player.core.gesture.PlayerGestureMath
@@ -76,6 +78,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     var requestEnterPip: (() -> Unit)? = null
 
     private val playerListener = object : Player.Listener {
+        override fun onTracksChanged(tracks: Tracks) {
+            // File providers can return generic names and MIME types, even for MP4.
+            val item = _ui.value.current ?: return
+            if (!item.isLocalFile || item.kind == MediaKind.Video) return
+            if (engine.player.value?.currentMediaItem?.mediaId != item.id) return
+            if (!tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) return
+
+            item.kind = MediaKind.Video
+            item.subtitle = "本機影片"
+            _ui.update { it.copy(activeKind = MediaKind.Video, statusDetail = item.subtitle) }
+            persistPlaylist()
+            recordRecent(item)
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _ui.update { it.copy(isPlaying = isPlaying) }
             if (isPlaying) {
@@ -106,6 +122,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            if (_ui.value.current?.isLocalFile == true) {
+                val message = when (error.errorCode) {
+                    in 2000..2999 -> "無法讀取檔案，可能已移動或讀取權限已失效。請重新選取原始檔案。"
+                    else -> "手機無法播放此檔案。請確認影片格式或選擇其他檔案。"
+                }
+                _ui.update { it.copy(isPlaying = false, localPlaybackError = message, flashMessage = "") }
+                return
+            }
             val message = "無法播放此媒體：${error.message ?: error.errorCodeName}"
             _ui.update {
                 it.copy(
@@ -271,6 +295,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         persistPlaylist()
         publishLists(_ui.value.copy(statusMessage = result.statusMessage))
         result.shouldSelect?.let { selectMedia(it) }
+    }
+
+    fun dismissLocalError() {
+        _ui.update { it.copy(localPlaybackError = null) }
     }
 
     fun selectMedia(item: MediaItem) {
@@ -964,6 +992,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _ui.update {
             it.copy(
                 current = item,
+                localPlaybackError = null,
+                flashMessage = "",
                 windowTitle = "${item.title} — ${appName()}",
                 statusDetail = listOf(item.format, item.bitrate, if (item.kind == MediaKind.Video) "影片" else "音樂")
                     .filter { part -> part.isNotBlank() }
