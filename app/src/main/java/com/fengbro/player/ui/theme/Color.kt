@@ -19,6 +19,6 @@ val AccentGlow = Color(0xFFA0F6E5)
 val TextPrimary = Color(0xFFF4F8FC)
 val TextSecondary = Color(0xFFB8C8D8)
 val TextMuted = Color(0xFF93A8BC)
-val TextOnAccent = Color(0x062220FF)
+val TextOnAccent = Color(0xFF062220)
 
 val BorderSubtle = Color(0xFF293B4C)
