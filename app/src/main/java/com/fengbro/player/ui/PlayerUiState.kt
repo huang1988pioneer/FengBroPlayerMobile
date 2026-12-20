@@ -36,6 +36,12 @@ data class PlayerUiState(
     val streams: List<RecentPlayEntry> = emptyList(),
     val current: MediaItem? = null,
     val lyrics: List<LrcLine> = emptyList(),
+    val minimized: Boolean = false,
+    val favorites: Set<String> = emptySet(),
+    val shuffle: Boolean = false,
+    val repeatOne: Boolean = false,
+    val loopStartMs: Long? = null,
+    val loopEndMs: Long? = null,
     val isPlaying: Boolean = false,
     val volume: Float = 1f,
     val isMuted: Boolean = false,
@@ -70,6 +76,7 @@ data class PlayerUiState(
     val screenBrightness: Float = 0.55f,
     val gestureHud: GestureHud = GestureHud.Hidden,
 ) {
+    val browsing: Boolean get() = current == null || minimized
     val isVideoStage: Boolean get() = activeKind == MediaKind.Video
     val isAudioStage: Boolean get() = activeKind != MediaKind.Video
     val hasMedia: Boolean get() = current != null

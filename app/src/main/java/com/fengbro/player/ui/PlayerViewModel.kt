@@ -172,6 +172,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         viewModelScope.launch {
+            preferences.favorites.collect { keys -> _ui.update { it.copy(favorites = keys) } }
+        }
+        viewModelScope.launch {
             preferences.preferences.collect { value ->
                 volumeBeforeMute = value.volume.takeIf { it > 0f } ?: 1f
                 engine.volume = if (value.muted) 0f else value.volume
@@ -303,11 +306,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectMedia(item: MediaItem) {
+        playlist.endCollection()
+        startItem(item)
+    }
+
+    private fun startItem(item: MediaItem, keepMini: Boolean = false) {
         startupCheck?.cancel()
         isSeeking = false
         extractJob?.cancel()
         val generation = ++selectGeneration
-        markCurrent(item)
+        markCurrent(item, keepMini && item.kind == MediaKind.Audio)
         _ui.update {
             it.copy(
                 activeKind = item.kind,
@@ -326,6 +334,73 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             item.isNetworkSource && item.sourceUrl != null -> playNetwork(item, generation)
         }
         recordRecent(item)
+    }
+
+    fun toggleFavorite(item: MediaItem) {
+        viewModelScope.launch { preferences.toggleFavorite(item.identityKey) }
+    }
+
+    fun markLoopPoint() {
+        val state = _ui.value
+        val position = engine.time
+        if (state.loopEndMs != null) {
+            _ui.update { it.copy(loopStartMs = null, loopEndMs = null) }
+            flash("已取消 A–B 循環")
+        } else if (engine.length <= 0) {
+            flash("此媒體無法設定循環")
+        } else if (state.loopStartMs == null) {
+            _ui.update { it.copy(loopStartMs = position) }
+            flash("起點 A · ${MediaMetadata.formatDuration(position)}，再按一次設定 B")
+        } else if (position < state.loopStartMs + 500) {
+            flash("終點 B 需在起點後至少半秒")
+        } else {
+            _ui.update { it.copy(loopEndMs = position) }
+            flash("A–B 循環 · 再按一次取消")
+        }
+    }
+
+    fun toggleShuffle() {
+        _ui.update { it.copy(shuffle = !it.shuffle) }
+    }
+
+    fun toggleRepeatOne() {
+        _ui.update { it.copy(repeatOne = !it.repeatOne, loopStartMs = null, loopEndMs = null) }
+    }
+
+    fun playLibraryItem(item: MediaItem) {
+        val existing = playlist.findByIdentity(item.filePath, item.sourceUrl)
+        when {
+            existing != null -> selectMedia(existing)
+            item.filePath != null -> importUris(listOf(Uri.parse(item.filePath)))
+            else -> {
+                playlist.add(item)
+                persistPlaylist()
+                selectMedia(item)
+            }
+        }
+    }
+
+    fun enqueue(item: MediaItem) {
+        playlist.importPrepared(listOf(item), selectFirst = false)
+        persistPlaylist()
+        publishLists(_ui.value)
+    }
+
+    fun playCollection(items: List<MediaItem>, shuffle: Boolean, selected: MediaItem? = null) {
+        if (items.isEmpty()) return
+        playlist.prioritize(items)
+        persistPlaylist()
+        _ui.update { it.copy(shuffle = shuffle, repeatOne = false) }
+        val first = selected ?: if (shuffle) items.random() else items.first()
+        startItem(playlist.findByIdentity(first.filePath, first.sourceUrl) ?: first)
+        if (first.kind == MediaKind.Video && first.videoWidth > first.videoHeight && first.videoHeight > 0) {
+            applyChrome(ChromeMode.Fullscreen)
+        }
+    }
+
+    fun expandPlayer() {
+        _ui.update { it.copy(minimized = false) }
+        showChrome()
     }
 
     fun togglePlay() {
@@ -350,7 +425,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             engine.setRate(_ui.value.playbackRate)
             showChrome(autoHide = true)
         } else {
-            selectMedia(current)
+            selectKeepingMiniPlayer(current)
         }
     }
 
@@ -371,6 +446,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun selectKeepingMiniPlayer(item: MediaItem) {
+        startItem(item, keepMini = _ui.value.minimized)
+    }
+
     fun playPrevious() {
         if (playlist.isEmpty) return
         val from = playlist.indexOf(_ui.value.current).let { if (it < 0) 0 else it }
@@ -379,19 +458,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             stopMedia()
             _ui.update { it.copy(statusMessage = "清單中沒有可播放的媒體") }
         } else {
-            selectMedia(prev)
+            selectKeepingMiniPlayer(prev)
         }
     }
 
     fun playNext() {
         if (playlist.isEmpty) return
         val from = playlist.indexOf(_ui.value.current)
-        val next = playlist.findPlayable(from, 1)
+        val next = playlist.findPlayable(from, 1, shuffle = _ui.value.shuffle)
         if (next == null) {
             stopMedia()
             _ui.update { it.copy(statusMessage = "清單中沒有可播放的媒體") }
         } else {
-            selectMedia(next)
+            selectKeepingMiniPlayer(next)
         }
     }
 
@@ -493,15 +572,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setVolume(value: Float) {
         val vol = value.coerceIn(0f, 1f)
-        engine.volume = if (_ui.value.isMuted) 0f else vol
+        engine.volume = vol
         _ui.update {
             it.copy(
                 volume = vol,
                 isMuted = if (vol > 0f && it.isMuted) false else it.isMuted,
             )
-        }
-        if (vol > 0f && _ui.value.isMuted) {
-            _ui.update { it.copy(isMuted = false) }
         }
         savePreferences()
     }
@@ -658,7 +734,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (!_ui.value.isBoosting) return
         engine.setRate(savedRateBeforeBoost)
         _ui.update { it.copy(isBoosting = false, gestureHud = GestureHud.Hidden) }
-        scheduleHideChrome()
+        if (_ui.value.isAudioStage) showChrome() else scheduleHideChrome()
     }
 
     fun beginVerticalGesture() {
@@ -717,6 +793,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun returnToLibrary() {
+        if (_ui.value.chrome == ChromeMode.Fullscreen) notifyExitedFullscreen()
+        _ui.update { it.copy(isMediaInfoVisible = false, isPlaylistVisible = false) }
+        consumeBack()
+    }
+
     fun consumeBack(): Boolean {
         val state = _ui.value
         return when {
@@ -740,7 +822,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 notifyExitedFullscreen()
                 true
             }
-            state.current != null -> {
+            state.current != null && state.isAudioStage && !state.minimized -> {
+                hideBarJob?.cancel()
+                _ui.update { it.copy(minimized = true, gestureHud = GestureHud.Hidden) }
+                true
+            }
+            state.current != null && !state.minimized -> {
                 ++selectGeneration
                 extractJob?.cancel()
                 hideBarJob?.cancel()
@@ -887,7 +974,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun scheduleHideChrome() {
         hideBarJob?.cancel()
-        if (!_ui.value.isPlaying || _ui.value.isControlsLocked || isSeeking || _ui.value.isBoosting) return
+        if (_ui.value.isAudioStage || !_ui.value.isPlaying || _ui.value.isControlsLocked || isSeeking || _ui.value.isBoosting) return
         if (_ui.value.current == null) return
         hideBarJob = viewModelScope.launch {
             delay(3_000)
@@ -1024,12 +1111,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun markCurrent(item: MediaItem) {
+    private fun markCurrent(item: MediaItem, minimized: Boolean) {
         playlist.snapshot.forEach { it.isCurrent = it.id == item.id }
         val lyrics = loadLyrics(item)
         _ui.update {
             it.copy(
                 current = item,
+                minimized = minimized,
+                loopStartMs = null,
+                loopEndMs = null,
                 localPlaybackError = null,
                 flashMessage = "",
                 windowTitle = "${item.title} — ${appName()}",
@@ -1055,11 +1145,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun onEndReached() {
         _ui.update { it.copy(isPlaying = false) }
-        if (_ui.value.autoPlay) playNext()
+        if (_ui.value.repeatOne) {
+            _ui.value.current?.let(::selectKeepingMiniPlayer)
+        } else if (_ui.value.autoPlay) playNext()
     }
 
     private fun tickClock() {
         if (isSeeking || !engine.isPlaying) return
+        val state = _ui.value
+        val end = state.loopEndMs
+        val start = state.loopStartMs
+        if (start != null && end != null && engine.time >= end && engine.length > 0) {
+            engine.seekRatio(start.toDouble() / engine.length)
+        }
         publishClockFromEngine()
     }
 
@@ -1133,7 +1231,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         requestEnterPip?.invoke()
     }
 
-    fun canEnterPip(): Boolean = _ui.value.isVideoStage && _ui.value.current != null
+    fun canEnterPip(): Boolean = !_ui.value.browsing && _ui.value.isVideoStage && _ui.value.current != null
 
     fun setInPictureInPicture(value: Boolean) {
         _ui.update {

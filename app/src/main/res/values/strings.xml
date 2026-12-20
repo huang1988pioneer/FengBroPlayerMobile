@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">鋒兄播放器</string>
+    <string name="intro_brand">鋒兄</string>
+    <string name="intro_product">影音播放器</string>
+    <string name="intro_credit">威力彩頭獎得主鋒兄 製作</string>
     <string name="ready_status">就緒 — 可開啟本機音樂或影片檔案</string>
     <string name="open_file">開啟檔案</string>
     <string name="open_folder">開啟資料夾</string>

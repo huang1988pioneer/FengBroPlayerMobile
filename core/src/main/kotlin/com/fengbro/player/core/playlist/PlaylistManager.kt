@@ -25,12 +25,14 @@ data class NetworkAddResult(
 
 class PlaylistManager {
     private val items = mutableListOf<MediaItem>()
+    private var collectionKeys = emptySet<String>()
 
     val snapshot: List<MediaItem> get() = items.toList()
     val size: Int get() = items.size
     val isEmpty: Boolean get() = items.isEmpty()
 
     fun clear() {
+        collectionKeys = emptySet()
         items.clear()
     }
 
@@ -53,13 +55,20 @@ class PlaylistManager {
         return null
     }
 
-    fun findPlayable(fromIndex: Int, direction: Int): MediaItem? {
+    fun findPlayable(fromIndex: Int, direction: Int, shuffle: Boolean = false): MediaItem? {
         if (items.isEmpty()) return null
+        val current = items.getOrNull(fromIndex)
+        val inCollection = current?.identityKey in collectionKeys
+        fun eligible(item: MediaItem) = item.isPlayable && (!inCollection || item.identityKey in collectionKeys)
+        if (shuffle) {
+            return items.filter { it != current && eligible(it) }.randomOrNull()
+                ?: current?.takeIf(::eligible)
+        }
         val n = items.size
         for (step in 1..n) {
             val idx = ((fromIndex + direction * step) % n + n) % n
             val item = items[idx]
-            if (item.isPlayable) return item
+            if (eligible(item)) return item
         }
         return null
     }
@@ -82,7 +91,26 @@ class PlaylistManager {
         return removed
     }
 
+    /** Play the visible collection in order, keeping queued items and their metadata. */
+    fun prioritize(collection: List<MediaItem>) {
+        val queued = items.associateBy { it.identityKey }
+        val ordered = LinkedHashMap<String, MediaItem>()
+        for (item in collection) {
+            ordered[item.identityKey] = queued[item.identityKey] ?: item
+        }
+        collectionKeys = ordered.keys.toSet()
+        for (item in items) ordered.putIfAbsent(item.identityKey, item)
+        items.clear()
+        items.addAll(ordered.values)
+        reindex()
+    }
+
+    fun endCollection() {
+        collectionKeys = emptySet()
+    }
+
     fun importPrepared(newItems: List<MediaItem>, selectFirst: Boolean): ImportResult {
+        if (newItems.isNotEmpty()) endCollection()
         var added = 0
         var firstNewPlayable: MediaItem? = null
         var firstExisting: MediaItem? = null

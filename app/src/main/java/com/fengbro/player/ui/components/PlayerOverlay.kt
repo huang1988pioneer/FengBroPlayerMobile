@@ -7,48 +7,40 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.BrightnessHigh
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.FastRewind
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -65,172 +57,198 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.C
 import com.fengbro.player.core.gesture.PlayerGestureMath
 import com.fengbro.player.core.gesture.TapZone
+import com.fengbro.player.core.layout.PlayerWindowSpec
 import com.fengbro.player.core.media.MediaMetadata
 import com.fengbro.player.core.model.ChromeMode
-import com.fengbro.player.core.layout.PlayerWindowSpec
+import com.fengbro.player.core.model.SideDockPane
 import com.fengbro.player.ui.GestureHud
 import com.fengbro.player.ui.PlaybackClock
 import com.fengbro.player.ui.PlayerUiState
+import com.fengbro.player.ui.PlayerViewModel
 import com.fengbro.player.ui.theme.Accent
-import com.fengbro.player.ui.theme.TextOnAccent
 import com.fengbro.player.ui.theme.AccentGlow
+import com.fengbro.player.ui.theme.TextOnAccent
 import com.fengbro.player.ui.theme.TextPrimary
+import com.fengbro.player.ui.theme.TextSecondary
 
 @Composable
 fun PlayerOverlay(
     state: PlayerUiState,
     clock: PlaybackClock,
     spec: PlayerWindowSpec,
-    onTogglePlay: () -> Unit,
-    onPrev: () -> Unit,
-    onNext: () -> Unit,
-    onBeginSeek: () -> Unit,
-    onScrub: (Float) -> Unit,
-    onEndSeek: () -> Unit,
-    onTogglePlaylist: () -> Unit,
-    onToggleFullscreen: () -> Unit,
-    onEnterPip: () -> Unit,
-    onToggleLock: () -> Unit,
-    onOpenSettings: () -> Unit,
+    viewModel: PlayerViewModel,
+    onTracks: (Int) -> Unit,
+    onLyrics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (state.current == null) return
-
-    Box(modifier = modifier.fillMaxSize()) {
+    val item = state.current ?: return
+    val video = state.isVideoStage
+    val context = LocalContext.current
+    Box(modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = state.isChromeVisible && !state.isControlsLocked,
-            enter = fadeIn(tween(140)),
-            exit = fadeOut(tween(180)),
-            modifier = Modifier.fillMaxSize(),
+            enter = fadeIn(tween(140)), exit = fadeOut(tween(180)), modifier = Modifier.fillMaxSize(),
         ) {
-            Box(Modifier.fillMaxSize()) {
-                TopChrome(state, onToggleLock, onOpenSettings, Modifier.align(Alignment.TopCenter))
-                CenterPlay(
-                    playing = state.isPlaying,
-                    sizeDp = spec.playButtonDp,
-                    onTogglePlay = onTogglePlay,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-                if (state.hasLyrics && clock.currentLyric.isNotBlank()) {
-                    Text(
-                        text = clock.currentLyric,
-                        color = Accent,
-                        fontSize = if (spec.isCompactHeight) 14.sp else 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(
-                                start = spec.overlayHorizontalPadDp.dp,
-                                end = spec.overlayHorizontalPadDp.dp,
-                                bottom = if (spec.isCompactHeight) 84.dp else 108.dp,
-                            ),
-                    )
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(
+                    listOf(Color.Black.copy(alpha = if (video) .66f else 0f), Color.Transparent)))) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        OverlayIcon(if (video) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.KeyboardArrowDown,
+                            if (video) "返回媒體庫" else "收合播放器", viewModel::returnToLibrary)
+                        Column(Modifier.weight(1f), horizontalAlignment = if (video) Alignment.Start else Alignment.CenterHorizontally) {
+                            Text(item.title, color = TextPrimary, fontSize = if (video) 16.sp else 18.sp,
+                                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (!video) Text(item.subtitle, color = TextSecondary, fontSize = 13.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (video) {
+                            OverlayIcon(Icons.Default.Audiotrack, "音軌") { onTracks(C.TRACK_TYPE_AUDIO) }
+                            OverlayIcon(Icons.Default.Subtitles, "字幕") { onTracks(C.TRACK_TYPE_TEXT) }
+                            OverlayIcon(Icons.Default.MoreVert, "更多", viewModel::openSettings)
+                        } else {
+                            OverlayIcon(Icons.Default.Share, "分享") { shareMedia(context, item) }
+                        }
+                    }
+                    if (video) {
+                        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            RateButton(state, viewModel)
+                            OverlayIcon(Icons.AutoMirrored.Filled.PlaylistPlay, "播放清單") {
+                                viewModel.showDock(SideDockPane.Playlist)
+                            }
+                            OverlayIcon(if (state.isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                if (state.isMuted) "取消靜音" else "靜音", viewModel::toggleMute)
+                            FavoriteButton(state, viewModel)
+                        }
+                    }
                 }
-                BottomChrome(
-                    state = state,
-                    clock = clock,
-                    spec = spec,
-                    onPrev = onPrev,
-                    onNext = onNext,
-                    onBeginSeek = onBeginSeek,
-                    onScrub = onScrub,
-                    onEndSeek = onEndSeek,
-                    onTogglePlaylist = onTogglePlaylist,
-                    onToggleFullscreen = onToggleFullscreen,
-                    onEnterPip = onEnterPip,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
+                val compactAudio = !video && spec.isCompactHeight
+                Column(
+                    Modifier.align(if (compactAudio) Alignment.CenterEnd else Alignment.BottomCenter)
+                        .fillMaxWidth(if (compactAudio) .59f else 1f)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = if (video) .74f else 0f))))
+                        .padding(horizontal = if (video || compactAudio) 10.dp else 24.dp)
+                        .padding(top = if (compactAudio) 52.dp else 8.dp, bottom = if (spec.isCompactHeight) 0.dp else 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (video && clock.currentLyric.isNotBlank()) Text(clock.currentLyric, color = Accent,
+                        fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (!video) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            OverlayIcon(if (state.isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                if (state.isMuted) "取消靜音" else "靜音", viewModel::toggleMute)
+                            IconButton(onClick = viewModel::markLoopPoint) {
+                                Text(when {
+                                    state.loopEndMs != null -> "A↔B"
+                                    state.loopStartMs != null -> "A→?"
+                                    else -> "A–B"
+                                }, color = if (state.loopStartMs != null) Accent else TextPrimary,
+                                    fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            }
+                            RateButton(state, viewModel)
+                            FavoriteButton(state, viewModel)
+                            OverlayIcon(Icons.Default.MoreVert, "更多", viewModel::openSettings)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TimeLabel(clock.positionText)
+                        ScrubBar(clock.progress, { viewModel.beginSeek(); viewModel.onUserActivity() },
+                            viewModel::scrubTo, viewModel::endSeek, Modifier.weight(1f))
+                        TimeLabel(clock.durationText)
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        if (video) {
+                            OverlayIcon(Icons.Default.LockOpen, "鎖定控制", viewModel::toggleLock)
+                        } else {
+                            IconButton(onClick = viewModel::toggleShuffle) {
+                                Icon(Icons.Default.Shuffle, if (state.shuffle) "關閉隨機" else "隨機播放",
+                                    tint = if (state.shuffle) Accent else Color.White)
+                            }
+                        }
+                        OverlayIcon(Icons.Default.SkipPrevious, "上一首", viewModel::playPrevious)
+                        CenterPlay(state.isPlaying, if (video || compactAudio) 50 else 66, viewModel::togglePlay)
+                        OverlayIcon(Icons.Default.SkipNext, "下一首", viewModel::playNext)
+                        if (video) {
+                            OverlayIcon(if (state.chrome == ChromeMode.Fullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                if (state.chrome == ChromeMode.Fullscreen) "離開全螢幕" else "全螢幕", viewModel::toggleFullscreen)
+                        } else {
+                            IconButton(onClick = viewModel::toggleRepeatOne) {
+                                Icon(if (state.repeatOne) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                                    if (state.repeatOne) "關閉單曲循環" else "單曲循環",
+                                    tint = if (state.repeatOne) Accent else Color.White)
+                            }
+                        }
+                    }
+                    if (!video) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            TextButton(onClick = onLyrics) {
+                                Icon(Icons.Default.Lyrics, null, tint = TextPrimary)
+                                Text("  歌詞", color = TextPrimary)
+                            }
+                            TextButton(onClick = { viewModel.showDock(SideDockPane.Playlist) }) {
+                                Icon(Icons.AutoMirrored.Filled.PlaylistPlay, null, tint = TextPrimary)
+                                Text("  播放佇列", color = TextPrimary)
+                            }
+                        }
+                    }
+                }
+                if (video) {
+                    Row(Modifier.align(Alignment.TopEnd).padding(top = 56.dp, end = 4.dp)) {
+                        OverlayIcon(Icons.Default.AspectRatio, if (state.videoFill) "符合螢幕" else "填滿螢幕",
+                            viewModel::toggleVideoFill)
+                        OverlayIcon(Icons.Default.PictureInPictureAlt, "子母畫面", viewModel::enterPictureInPicture)
+                    }
+                }
             }
         }
-
-        if (!state.isChromeVisible && !state.isControlsLocked) {
-            ThinProgress(
-                progress = clock.progress,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 2.dp),
-            )
+        if (!state.isChromeVisible && !state.isControlsLocked && video) {
+            ThinProgress(clock.progress, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
-
         if (state.isControlsLocked) {
-            IconButton(
-                onClick = onToggleLock,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 20.dp)
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(Color(0x99000000)),
-            ) {
-                Icon(Icons.Filled.Lock, contentDescription = "解鎖控制", tint = TextPrimary)
+            IconButton(onClick = viewModel::toggleLock,
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 20.dp)
+                    .size(48.dp).clip(CircleShape).background(Color(0x99000000))) {
+                Icon(Icons.Default.Lock, "解鎖控制", tint = TextPrimary)
             }
         }
-
         GestureHudLayer(state)
         FlashBanner(state.flashMessage, Modifier.align(Alignment.TopCenter))
     }
 }
 
 @Composable
-private fun TopChrome(
-    state: PlayerUiState,
-    onToggleLock: () -> Unit,
-    onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xCC000000), Color(0x00000000)),
-                ),
-            )
-            .statusBarsPadding()
-            .windowInsetsPadding(WindowInsets.displayCutout)
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 12.dp, end = 8.dp),
-            ) {
-                Text(
-                    text = state.current?.title.orEmpty(),
-                    color = TextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val subtitle = state.current?.subtitle?.ifBlank { state.statusDetail }.orEmpty()
-                if (subtitle.isNotBlank()) {
-                    Text(
-                        text = subtitle,
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            OverlayIcon(Icons.Filled.LockOpen, "鎖定控制", onToggleLock)
-            OverlayIcon(Icons.Filled.MoreVert, "更多", onOpenSettings)
+private fun RateButton(state: PlayerUiState, viewModel: PlayerViewModel) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true; viewModel.showChrome(autoHide = false) }) {
+            Text("${trimRate(state.playbackRate)}×", color = AccentGlow, fontWeight = FontWeight.SemiBold)
         }
+        DropdownMenu(expanded, onDismissRequest = { expanded = false; viewModel.onUserActivity() }) {
+            listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f).forEach { rate ->
+                DropdownMenuItem(text = { Text("${trimRate(rate)}×", color = if (state.playbackRate == rate) Accent else TextPrimary) },
+                    onClick = { expanded = false; viewModel.setPlaybackRate(rate); viewModel.onUserActivity() })
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoriteButton(state: PlayerUiState, viewModel: PlayerViewModel) {
+    val item = state.current ?: return
+    val liked = item.identityKey in state.favorites
+    IconButton(onClick = { viewModel.toggleFavorite(item); viewModel.onUserActivity() }) {
+        Icon(if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+            if (liked) "取消收藏" else "加入收藏", tint = if (liked) Accent else Color.White)
     }
 }
 
@@ -246,7 +264,8 @@ private fun CenterPlay(
         modifier = modifier
             .size(sizeDp.dp)
             .clip(CircleShape)
-            .background(if (playing) Color(0x99000000) else Accent),
+            .background(if (playing) Color(0x66000000) else Accent)
+            .border(1.5.dp, if (playing) TextPrimary else Accent, CircleShape),
     ) {
         Icon(
             imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -254,81 +273,6 @@ private fun CenterPlay(
             tint = if (playing) Color.White else TextOnAccent,
             modifier = Modifier.size(40.dp),
         )
-    }
-}
-
-@Composable
-private fun BottomChrome(
-    state: PlayerUiState,
-    clock: PlaybackClock,
-    spec: PlayerWindowSpec,
-    onPrev: () -> Unit,
-    onNext: () -> Unit,
-    onBeginSeek: () -> Unit,
-    onScrub: (Float) -> Unit,
-    onEndSeek: () -> Unit,
-    onTogglePlaylist: () -> Unit,
-    onToggleFullscreen: () -> Unit,
-    onEnterPip: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0x00000000), Color(0xCC000000)),
-                ),
-            )
-            .navigationBarsPadding()
-            .windowInsetsPadding(WindowInsets.displayCutout)
-            .padding(
-                start = spec.overlayHorizontalPadDp.dp,
-                end = spec.overlayHorizontalPadDp.dp,
-                top = if (spec.isCompactHeight) 10.dp else 20.dp,
-                bottom = if (spec.isCompactHeight) 4.dp else 8.dp,
-            ),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TimeLabel(clock.positionText)
-            ScrubBar(
-                progress = clock.progress,
-                onBegin = onBeginSeek,
-                onScrub = onScrub,
-                onEnd = onEndSeek,
-                modifier = Modifier.weight(1f),
-            )
-            TimeLabel(clock.durationText)
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            OverlayIcon(Icons.Filled.SkipPrevious, "上一首", onPrev)
-            OverlayIcon(Icons.Filled.SkipNext, "下一首", onNext)
-            Spacer(Modifier.weight(1f))
-            if (state.playbackRate != 1f) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(end = 4.dp),
-                ) {
-                    Icon(Icons.Filled.Speed, contentDescription = null, tint = AccentGlow, modifier = Modifier.size(16.dp))
-                    Text("${trimRate(state.playbackRate)}×", color = AccentGlow, fontSize = 12.sp)
-                }
-            }
-            OverlayIcon(Icons.AutoMirrored.Filled.PlaylistPlay, "播放清單", onTogglePlaylist)
-            if (state.isVideoStage) {
-                OverlayIcon(Icons.Filled.PictureInPictureAlt, "子母畫面", onEnterPip)
-            }
-            OverlayIcon(
-                if (state.chrome == ChromeMode.Fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                if (state.chrome == ChromeMode.Fullscreen) "離開全螢幕" else "全螢幕",
-                onToggleFullscreen,
-            )
-        }
     }
 }
 
@@ -356,7 +300,7 @@ private fun ScrubBar(
     if (!dragging) local = progress.coerceIn(0f, 1f)
     Box(
         modifier = modifier
-            .height(28.dp)
+            .height(40.dp)
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     val ratio = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)

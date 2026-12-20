@@ -1,7 +1,5 @@
 package com.fengbro.player.ui.components
 
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +16,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,6 +53,7 @@ fun PlaylistDock(
     onShowPane: (SideDockPane) -> Unit,
     onSelect: (MediaItem) -> Unit,
     onPlayRecent: (RecentPlayEntry) -> Unit,
+    onRemoveItem: (MediaItem) -> Unit,
     onRemoveRecent: (RecentPlayEntry) -> Unit,
     onRemoveStream: (RecentPlayEntry) -> Unit,
     onClear: () -> Unit,
@@ -100,6 +102,7 @@ fun PlaylistDock(
                 SideDockPane.Playlist -> {
                     Text("自動播放", color = TextMuted, fontSize = 11.sp)
                     Switch(
+                        modifier = Modifier.padding(horizontal = 8.dp),
                         checked = state.autoPlay,
                         onCheckedChange = onAutoPlay,
                         colors = SwitchDefaults.colors(checkedTrackColor = Accent),
@@ -127,9 +130,12 @@ fun PlaylistDock(
                 if (state.playlist.isEmpty()) {
                     EmptyHint("播放清單是空的\n開啟檔案或網路串流後會出現在這裡")
                 } else {
-                    LazyColumn(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+                    val queueState = rememberLazyListState(
+                        initialFirstVisibleItemIndex = state.playlist.indexOf(state.current).coerceAtLeast(0),
+                    )
+                    LazyColumn(state = queueState, modifier = Modifier.fillMaxSize().padding(4.dp)) {
                         items(state.playlist, key = { it.id }) { item ->
-                            PlaylistRow(item) { onSelect(item) }
+                            PlaylistRow(item, { onSelect(item) }, { onRemoveItem(item) })
                         }
                     }
                 }
@@ -184,7 +190,7 @@ private fun DockTab(
 }
 
 @Composable
-private fun PlaylistRow(item: MediaItem, onClick: () -> Unit) {
+private fun PlaylistRow(item: MediaItem, onClick: () -> Unit, onRemove: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -192,7 +198,7 @@ private fun PlaylistRow(item: MediaItem, onClick: () -> Unit) {
             .clip(RoundedCornerShape(14.dp))
             .background(if (item.isCurrent) BgSelected else ColorTransparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 14.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -208,6 +214,7 @@ private fun PlaylistRow(item: MediaItem, onClick: () -> Unit) {
             }
         }
         Text(item.duration, color = TextMuted, fontSize = 11.sp)
+        IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, "移出佇列", tint = TextMuted) }
     }
 }
 

@@ -1,41 +1,45 @@
 package com.fengbro.player.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.fengbro.player.ui.PlayerUiState
 import com.fengbro.player.ui.rememberPlayerWindowSpec
 import com.fengbro.player.ui.theme.Accent
-import com.fengbro.player.ui.theme.TextOnAccent
 import com.fengbro.player.ui.theme.BgPanel
 import com.fengbro.player.ui.theme.BorderSubtle
 import com.fengbro.player.ui.theme.TextMuted
+import com.fengbro.player.ui.theme.TextOnAccent
 import com.fengbro.player.ui.theme.TextPrimary
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -53,151 +57,92 @@ fun PlayerSettingsSheet(
     onToggleInfo: () -> Unit,
     onEnterPip: () -> Unit,
     onStop: () -> Unit,
+    onQueue: () -> Unit,
+    onFavorite: () -> Unit,
     onOpenFile: () -> Unit,
     onQueueFile: () -> Unit,
     onOpenFolder: () -> Unit,
     onOpenStream: () -> Unit,
 ) {
     val spec = rememberPlayerWindowSpec()
-    if (spec.useDialogSettings) {
-        Dialog(onDismissRequest = onDismiss) {
-            Surface(
-                color = BgPanel,
-                contentColor = TextPrimary,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .widthIn(min = 360.dp, max = 480.dp)
-                    .heightIn(max = 640.dp),
-            ) {
-                SettingsBody(
-                    state = state,
-                    onDismiss = onDismiss,
-                    onRate = onRate,
-                    onToggleFill = onToggleFill,
-                    onOpenSubtitle = onOpenSubtitle,
-                    onClearSubtitle = onClearSubtitle,
-                    onOpenLyric = onOpenLyric,
-                    onClearLyric = onClearLyric,
-                    onDiagnostics = onDiagnostics,
-                    onToggleInfo = onToggleInfo,
-                    onEnterPip = onEnterPip,
-                    onStop = onStop,
-                    onOpenFile = onOpenFile,
-                    onQueueFile = onQueueFile,
-                    onOpenFolder = onOpenFolder,
-                    onOpenStream = onOpenStream,
-                    modifier = Modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 20.dp),
-                )
+    val context = LocalContext.current
+    val body: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            val current = state.current
+            if (current != null) {
+                FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 4,
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ToolButton(Icons.AutoMirrored.Filled.PlaylistPlay, "播放清單", onQueue)
+                    if (state.isVideoStage) {
+                        ToolButton(Icons.Default.AspectRatio, if (state.videoFill) "符合螢幕" else "填滿畫面", onToggleFill)
+                        ToolButton(Icons.Default.Subtitles, "字幕", onOpenSubtitle)
+                        ToolButton(Icons.Default.PictureInPictureAlt, "子母畫面", onEnterPip)
+                        ToolButton(Icons.Default.Info, "影片資訊", onToggleInfo)
+                    }
+                    val liked = current.identityKey in state.favorites
+                    ToolButton(if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        if (liked) "取消收藏" else "加入收藏", onFavorite)
+                    ToolButton(Icons.Default.AddCircleOutline, "加入檔案", onQueueFile)
+                    ToolButton(Icons.Default.Share, "分享") { onDismiss(); shareMedia(context, current) }
+                }
+                HorizontalDivider(Modifier.padding(vertical = 14.dp), color = BorderSubtle)
             }
+            Text("播放速度", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { rate ->
+                    val selected = state.playbackRate == rate
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onRate(rate); onDismiss() },
+                        label = { Text(if (rate == 1f) "1×" else "${trimRate(rate)}×") },
+                        shape = RoundedCornerShape(999.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Accent,
+                            selectedLabelColor = TextOnAccent,
+                            containerColor = BorderSubtle,
+                            labelColor = TextPrimary,
+                        ),
+                    )
+                }
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderSubtle)
+            if (state.isVideoStage && state.hasSubtitle) SheetRow("關閉字幕", onClearSubtitle)
+            if (state.current != null) {
+                SheetRow("載入歌詞…", onOpenLyric)
+                if (state.hasLyrics) {
+                    SheetRow("關閉歌詞", onClearLyric)
+                }
+            }
+            SheetRow("播放診斷", onDiagnostics)
+            if (current != null) SheetRow("停止播放並關閉背景服務", onStop)
+
+            HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderSubtle)
+            Text("開啟", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
+            SheetRow("開啟檔案…", onOpenFile)
+            SheetRow("加入檔案到清單…", onQueueFile)
+            SheetRow("開啟資料夾…", onOpenFolder)
+            SheetRow("開啟網路串流…", onOpenStream)
         }
+    }
+    if (spec.useDialogSettings || spec.isCompactHeight) {
+        PlayerPanel(onDismiss) { body() }
     } else {
         ModalBottomSheet(
             onDismissRequest = onDismiss,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = !spec.isCompactHeight),
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = BgPanel,
             contentColor = TextPrimary,
         ) {
-            SettingsBody(
-                state = state,
-                onDismiss = onDismiss,
-                onRate = onRate,
-                onToggleFill = onToggleFill,
-                onOpenSubtitle = onOpenSubtitle,
-                onClearSubtitle = onClearSubtitle,
-                onOpenLyric = onOpenLyric,
-                onClearLyric = onClearLyric,
-                onDiagnostics = onDiagnostics,
-                onToggleInfo = onToggleInfo,
-                onEnterPip = onEnterPip,
-                onStop = onStop,
-                onOpenFile = onOpenFile,
-                onQueueFile = onQueueFile,
-                onOpenFolder = onOpenFolder,
-                onOpenStream = onOpenStream,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SettingsBody(
-    state: PlayerUiState,
-    onDismiss: () -> Unit,
-    onRate: (Float) -> Unit,
-    onToggleFill: () -> Unit,
-    onOpenSubtitle: () -> Unit,
-    onClearSubtitle: () -> Unit,
-    onOpenLyric: () -> Unit,
-    onClearLyric: () -> Unit,
-    onDiagnostics: () -> Unit,
-    onToggleInfo: () -> Unit,
-    onEnterPip: () -> Unit,
-    onStop: () -> Unit,
-    onOpenFile: () -> Unit,
-    onQueueFile: () -> Unit,
-    onOpenFolder: () -> Unit,
-    onOpenStream: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier) {
-        Text("播放速度", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { rate ->
-                val selected = state.playbackRate == rate
-                FilterChip(
-                    selected = selected,
-                    onClick = { onRate(rate); onDismiss() },
-                    label = { Text(if (rate == 1f) "1×" else "${trimRate(rate)}×") },
-                    shape = RoundedCornerShape(999.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = Accent,
-                        selectedLabelColor = TextOnAccent,
-                        containerColor = BorderSubtle,
-                        labelColor = TextPrimary,
-                    ),
-                )
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 22.dp)) {
+                body()
             }
         }
-
-        HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderSubtle)
-        SheetToggle("畫面填滿", state.videoFill, onToggleFill)
-        if (state.isVideoStage) {
-            SheetRow("載入字幕…", onOpenSubtitle)
-            if (state.hasSubtitle) {
-                SheetRow("關閉字幕", onClearSubtitle)
-            }
-        }
-        if (state.current != null) {
-            SheetRow("載入歌詞…", onOpenLyric)
-            if (state.hasLyrics) {
-                SheetRow("關閉歌詞", onClearLyric)
-            }
-        }
-        SheetRow("播放診斷", onDiagnostics)
-        SheetRow("影片資訊", onToggleInfo)
-        if (state.isVideoStage && state.current != null) {
-            SheetRow("子母畫面", onEnterPip)
-        }
-        SheetRow("停止播放並關閉背景服務", onStop)
-
-        HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderSubtle)
-        Text("開啟", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
-        SheetRow("開啟檔案…", onOpenFile)
-        SheetRow("加入檔案到清單…", onQueueFile)
-        SheetRow("開啟資料夾…", onOpenFolder)
-        SheetRow("開啟網路串流…", onOpenStream)
     }
 }
 
@@ -215,20 +160,13 @@ private fun SheetRow(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SheetToggle(label: String, checked: Boolean, onToggle: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onToggle)
-            .padding(vertical = 6.dp),
-    ) {
-        Text(label, color = TextPrimary, fontSize = 16.sp, modifier = Modifier.weight(1f))
-        Switch(
-            checked = checked,
-            onCheckedChange = { onToggle() },
-            colors = SwitchDefaults.colors(checkedTrackColor = Accent),
-        )
+private fun ToolButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(Modifier.width(70.dp).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(44.dp).background(BorderSubtle, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = TextPrimary)
+        }
+        Text(label, Modifier.padding(top = 4.dp), fontSize = 13.sp, color = TextPrimary)
     }
 }
 

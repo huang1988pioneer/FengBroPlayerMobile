@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +28,15 @@ data class PlayerPreferences(
 
 class PlayerPreferencesRepository(context: Context) {
     private val store = context.applicationContext.playerPreferencesDataStore
+
+    val favorites = store.data.catch { if (it is IOException) emit(emptyPreferences()) else throw it }.map { it[FAVORITES].orEmpty() }
+
+    suspend fun toggleFavorite(key: String) {
+        store.edit {
+            val current = it[FAVORITES].orEmpty()
+            it[FAVORITES] = if (key in current) current - key else current + key
+        }
+    }
 
     val preferences: Flow<PlayerPreferences> = store.data
         .catch { error ->
@@ -62,6 +72,7 @@ class PlayerPreferencesRepository(context: Context) {
     )
 
     private companion object {
+        val FAVORITES = stringSetPreferencesKey("favorites")
         val AUTO_PLAY = booleanPreferencesKey("auto_play")
         val VOLUME = floatPreferencesKey("volume")
         val MUTED = booleanPreferencesKey("muted")

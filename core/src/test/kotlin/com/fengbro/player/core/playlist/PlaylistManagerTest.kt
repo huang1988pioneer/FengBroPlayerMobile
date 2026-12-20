@@ -9,6 +9,24 @@ import org.junit.jupiter.api.Test
 
 class PlaylistManagerTest {
     @Test
+    fun `playing a visible collection keeps queued metadata and does not duplicate files`() {
+        val manager = PlaylistManager()
+        val a = PlaylistManager.fromLocalPath("/old/a.mp3")!!
+        val b = PlaylistManager.fromLocalPath("/new/b.mp3")!!
+        val c = PlaylistManager.fromLocalPath("/new/c.mp3")!!
+        manager.add(a)
+        manager.add(c)
+        manager.prioritize(listOf(c.copy(id = "scan"), b, b))
+        assertEquals(listOf(c, b, a), manager.snapshot)
+        assertEquals(listOf(1, 2, 3), manager.snapshot.map { it.index })
+        assertEquals(c, manager.findPlayable(1, 1))
+        assertEquals(b, manager.findPlayable(0, -1))
+        assertEquals(b, manager.findPlayable(0, 1, shuffle = true))
+        manager.endCollection()
+        assertEquals(a, manager.findPlayable(1, 1))
+    }
+
+    @Test
     fun `import only auto-selects first new playable item`() {
         val manager = PlaylistManager()
         val first = PlaylistManager.fromLocalPath("/music/a.mp3")!!

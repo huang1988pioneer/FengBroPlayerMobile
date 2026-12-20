@@ -5,12 +5,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -23,16 +25,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fengbro.player.core.model.ChromeMode
+import com.fengbro.player.core.model.SideDockPane
+import com.fengbro.player.ui.components.LibraryBrowser
 import com.fengbro.player.ui.components.PlayerOverlay
 import com.fengbro.player.ui.components.PlayerSettingsSheet
 import com.fengbro.player.ui.components.PlayerStage
 import com.fengbro.player.ui.components.PlaylistDock
+import com.fengbro.player.ui.components.TrackMenu
 import com.fengbro.player.ui.theme.Accent
 import com.fengbro.player.ui.theme.BgApp
 import com.fengbro.player.ui.theme.BgPanel
@@ -40,6 +47,8 @@ import com.fengbro.player.ui.theme.BgPanel
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerScreen(viewModel: PlayerViewModel) {
+    var trackMenu by remember { mutableStateOf<Int?>(null) }
+    var lyricsOpen by remember { mutableStateOf(false) }
     var diagnostics by remember { mutableStateOf(false) }
     val state by viewModel.ui.collectAsStateWithLifecycle()
     val clock by viewModel.clock.collectAsStateWithLifecycle()
@@ -86,7 +95,7 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
             onDismissRequest = viewModel::dismissLocalError,
             title = { Text("無法播放本機檔案") },
             text = {
-                androidx.compose.foundation.layout.Column {
+                Column {
                     Text(message)
                     TextButton(onClick = { diagnostics = true }) { Text("播放診斷") }
                     TextButton(onClick = {
@@ -116,7 +125,16 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
             .fillMaxSize()
             .background(BgApp),
     ) {
-        PlayerStage(
+        val browserState = rememberSaveableStateHolder()
+        if (state.browsing) {
+            browserState.SaveableStateProvider("library") {
+                LibraryBrowser(
+                    state, viewModel, { launchOpenMedia() }, { launchOpenFolder() },
+                    { viewModel.openNetworkDialog(true) },
+                    Modifier.padding(end = if (sidePlaylist) spec.sidePaneWidthDp.dp else 0.dp),
+                )
+            }
+        } else PlayerStage(
             state = state,
             clock = clock,
             player = player,
@@ -128,36 +146,18 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
             onSeekDrag = viewModel::applySeekGesture,
             onVerticalDragStart = viewModel::beginVerticalGesture,
             onVerticalDrag = viewModel::applyVerticalGesture,
-            onOpenFile = { launchOpenMedia() },
-            onOpenFolder = { launchOpenFolder() },
-            onOpenStream = { viewModel.openNetworkDialog(true) },
-            onPlayRecent = viewModel::playRecent,
             gesturesEnabled = !state.isInPictureInPicture && !state.isControlsLocked,
             contentEndInsetDp = if (sidePlaylist) spec.sidePaneWidthDp else 0,
             modifier = Modifier.fillMaxSize(),
         )
 
-        if (!state.isInPictureInPicture) PlayerOverlay(
+        if (!state.browsing && !state.isInPictureInPicture) PlayerOverlay(
             state = state,
             clock = clock,
             spec = spec,
-            onTogglePlay = viewModel::togglePlay,
-            onPrev = viewModel::playPrevious,
-            onNext = viewModel::playNext,
-            onBeginSeek = {
-                viewModel.beginSeek()
-                viewModel.onUserActivity()
-            },
-            onScrub = viewModel::scrubTo,
-            onEndSeek = {
-                viewModel.endSeek()
-                viewModel.onUserActivity()
-            },
-            onTogglePlaylist = viewModel::togglePlaylist,
-            onToggleFullscreen = viewModel::toggleFullscreen,
-            onEnterPip = viewModel::enterPictureInPicture,
-            onToggleLock = viewModel::toggleLock,
-            onOpenSettings = viewModel::openSettings,
+            viewModel = viewModel,
+            onTracks = { trackMenu = it; viewModel.showChrome(autoHide = false) },
+            onLyrics = { if (state.hasLyrics) lyricsOpen = true else launchLyric() },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(end = if (sidePlaylist) spec.sidePaneWidthDp.dp else 0.dp),
@@ -175,6 +175,7 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
                     viewModel.playRecent(it)
                     afterPick()
                 },
+                onRemoveItem = viewModel::removeFromPlaylist,
                 onRemoveRecent = viewModel::removeRecent,
                 onRemoveStream = viewModel::removeStream,
                 onClear = viewModel::clearDock,
@@ -188,6 +189,36 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
         }
     }
 
+    if (!state.isInPictureInPicture) {
+        trackMenu?.let { type ->
+            TrackMenu(player, type, { launchSubtitle() }) {
+                trackMenu = null
+                viewModel.onUserActivity()
+            }
+        }
+        if (lyricsOpen) {
+            ModalBottomSheet(onDismissRequest = { lyricsOpen = false }, containerColor = BgPanel) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = spec.sheetMaxHeightDp.dp),
+                ) {
+                    item { TextButton(onClick = { lyricsOpen = false; launchLyric() }) { Text("載入其他歌詞") } }
+                    items(state.lyrics.size) { index ->
+                        val line = state.lyrics[index]
+                        TextButton(onClick = {
+                            if (clock.durationMs > 0) {
+                                viewModel.beginSeek()
+                                viewModel.scrubTo(line.timeMs.toFloat() / clock.durationMs)
+                                viewModel.endSeek()
+                            }
+                            lyricsOpen = false
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text(line.text, color = if (line.text == clock.currentLyric) Accent else Color.White)
+                        }
+                    }
+                }
+            }
+        }
+    }
     if (sheetPlaylist) {
         ModalBottomSheet(
             onDismissRequest = viewModel::closePlaylist,
@@ -205,6 +236,7 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
                     viewModel.playRecent(it)
                     afterPick()
                 },
+                onRemoveItem = viewModel::removeFromPlaylist,
                 onRemoveRecent = viewModel::removeRecent,
                 onRemoveStream = viewModel::removeStream,
                 onClear = viewModel::clearDock,
@@ -251,6 +283,11 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
                 viewModel.closeSettings()
                 viewModel.enterPictureInPicture()
             },
+            onQueue = {
+                viewModel.closeSettings()
+                viewModel.showDock(SideDockPane.Playlist)
+            },
+            onFavorite = { state.current?.let(viewModel::toggleFavorite) },
             onStop = {
                 viewModel.stopMedia()
                 viewModel.closeSettings()
@@ -320,7 +357,7 @@ private fun NetworkUrlDialog(
 
 private fun shouldHandleBack(state: PlayerUiState): Boolean {
     if (state.isInPictureInPicture) return false
-    return state.current != null || state.isMediaInfoVisible || state.isControlsLocked ||
+    return !state.browsing || state.isMediaInfoVisible || state.isControlsLocked ||
         state.isSettingsVisible ||
         state.isPlaylistVisible ||
         state.chrome == ChromeMode.Fullscreen

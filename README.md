@@ -2,13 +2,21 @@
 
 Android 版多媒體播放器，移植自 [MusicVideoMediaPlayer](https://github.com/huang1988pioneer/MusicVideoMediaPlayer) 的 **Stage-centric Pro Player** 架構（參考 KMPlayer / PotPlayer IA）。
 
-桌面原作為 AvaloniaUI + LibVLC；本專案改為 **Kotlin + Jetpack Compose + Media3**，在 Android 上保留同一套資訊架構與 Pro Dark 視覺語言。
+桌面原作為 AvaloniaUI + LibVLC；本專案改為 **Kotlin + Jetpack Compose + Media3**，以淺色媒體庫瀏覽檔案，播放時切換為深色介面。
 
 ## App 截圖
 
-| 播放器首頁 | 本機影片播放 | Android 應用程式列表 |
+| 品牌開場 | 本機資料夾 | 音樂與迷你播放器 |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/home.png" width="300" alt="鋒兄播放器首頁，提供開啟檔案、資料夾、網路串流與播放手勢提示"> | <img src="docs/screenshots/playback.png" width="300" alt="Android 15 模擬器播放本機 H.264 MP4，顯示播放進度和控制按鈕"> | <img src="docs/screenshots/launcher.png" width="300" alt="鋒兄播放器的薄荷綠唱片與播放符號圖示"> |
+| <img src="docs/screenshots/intro.png" width="250" alt="鋒兄影音播放器開場"> | <img src="docs/screenshots/home.png" width="250" alt="本機資料夾與快捷操作"> | <img src="docs/screenshots/mini.png" width="250" alt="曲目清單下方的迷你播放器"> |
+
+| 唱片播放器 | 應用程式圖示 |
+|:---:|:---:|
+| <img src="docs/screenshots/music.png" width="250" alt="音樂播放、歌詞、循環與佇列"> | <img src="docs/screenshots/launcher.png" width="250" alt="鋒兄播放器的薄荷綠唱片圖示"> |
+
+| 橫向影片 | 更多選單 |
+|:---:|:---:|
+| <img src="docs/screenshots/playback.png" width="420" alt="橫向播放本機影片"> | <img src="docs/screenshots/options.png" width="420" alt="影片播放右側快捷選單"> |
 
 [下載 Android 正式版 APK](https://github.com/huang1988pioneer/FengBroPlayerMobile/releases/latest)（Android 8.0 以上）
 
@@ -16,13 +24,18 @@ Android 版多媒體播放器，移植自 [MusicVideoMediaPlayer](https://github
 
 | 區域 | 內容 |
 |------|------|
-| **啟動頁** | 開啟檔案／資料夾／網路串流，以及最近播放 |
-| **主舞台** | 影片滿版；音樂為封面 + 波形 + LRC。控制層蓋在畫面上，不永久佔高 |
+| **本機** | 瀏覽資料夾或全部影片。可搜尋、切換清單與網格，依名稱、修改時間、長度或大小排序 |
+| **音樂** | 依曲目、播放清單、專輯、演出者或資料夾選曲。收合播放器後仍可播放 |
+| **傳輸** | 輸入串流網址、查看串流紀錄，或使用 Android 分享選單傳送檔案 |
+| **我的** | 最近播放、我的收藏、播放清單 |
+| **主舞台** | 從媒體庫選取橫向影片會進入全螢幕。音樂頁提供唱片動畫、A–B 循環、歌詞與播放佇列 |
 | **播放清單** | 手機由底部滑出；平板為右側面板。分頁：清單 / 最近 / 串流 |
-| **控制層** | 點一下顯示／隱藏：標題、鎖定、更多、中央播放、進度、上一首／下一首、清單、全螢幕 |
+| **控制層** | 影片上方可選音軌、字幕、倍速與更多功能，下方控制進度、上一首、播放／暫停、下一首及全螢幕 |
 | **更多** | 速度、畫面填滿、字幕、資訊、停止、開啟檔案／資料夾／串流 |
 
-預設播放清單為空白；開啟檔案、資料夾或網路串流後才會加入項目。
+點「瀏覽手機影片」或「瀏覽手機音樂」才會要求對應的媒體讀取權限。也可以直接選取單一檔案或資料夾。從媒體庫選曲會優先播放目前清單，原有佇列仍保留。
+
+在音樂頁按一次 A–B 設定起點，再按一次設定終點，第三次取消。載入 LRC 歌詞後可點選某一行跳轉。
 
 ### 開啟媒體
 
@@ -41,7 +54,7 @@ Android 版多媒體播放器，移植自 [MusicVideoMediaPlayer](https://github
 
 | 操作 | 功能 |
 |------|------|
-| 點一下畫面 | 顯示／隱藏控制（播放中約 3 秒自動隱藏） |
+| 點一下畫面 | 顯示／隱藏控制（影片播放中約 3 秒自動隱藏） |
 | 雙擊左側／右側 | 倒退／快轉 10 秒，連點可累加 |
 | 雙擊中央 | 播放／暫停 |
 | 左右滑 | 預覽並跳轉進度 |
@@ -73,7 +86,7 @@ FengBroPlayerMobile/
 
 - `Playlist` 為唯一佇列；next / prev / 播畢自動跳過不可播放列
 - 混合匯入只自動播放**第一個新加入且可播放**的項目
-- 最近播放 50 筆、網路串流 30 筆，JSON 持久化
+- 最近播放 50 筆、網路串流 30 筆，Room 持久化
 - 進入全螢幕會暫藏清單，離開後還原
 
 ## 與桌面版的差異
@@ -118,8 +131,8 @@ FengBroPlayerMobile/
 
 ## 本機播放與診斷
 
-在播放頁點一下畫面，再選右上角選單中的「播放診斷」。可查看播放位置、緩衝、音訊格式、解碼器、焦點相關事件與最近 100 筆播放事件。複製或匯出報告時會省略檔名、路徑和原始例外訊息。播放啟動後若持續停在 0:00，提示視窗可直接重試、重新選檔或查看診斷。
+在影片右上角或音樂進度條上方點選「更多」，再選「播放診斷」。可查看播放位置、緩衝、音訊格式、解碼器、焦點相關事件與最近 100 筆播放事件。複製或匯出報告時會省略檔名、路徑和原始例外訊息。播放啟動後若持續停在 0:00，提示視窗可直接重試、重新選檔或查看診斷。
 
-按返回鍵會先關閉當前面板或退出全螢幕，再按返回可停止播放並回首頁，保留清單及最近播放。移除通知不會停止播放，需要停止時請使用播放器選單。
+按返回鍵會先關閉當前面板或退出全螢幕。在音樂播放頁按返回鍵會收合為迷你播放器，點曲名可展開。在影片頁點左上角箭頭會停止影片並回到原清單。移除通知不會停止播放，需要停止時請使用播放器選單。
 
 測試本機音訊可使用 `ANDROID_SERIAL=<裝置> bash scripts/check-local-audio.sh content://media/external/audio/media/<編號>`，請換成測試裝置上長於 20 秒的音訊 URI。腳本會核對 MediaSession 實際位置並按返回鍵。

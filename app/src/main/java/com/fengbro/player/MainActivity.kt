@@ -18,12 +18,15 @@ import android.os.Bundle
 import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -31,12 +34,14 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fengbro.player.core.model.ChromeMode
 import com.fengbro.player.playback.PlaybackService
+import com.fengbro.player.ui.PlayerIntro
 import com.fengbro.player.ui.PlayerScreen
 import com.fengbro.player.ui.PlayerViewModel
 import com.fengbro.player.ui.theme.FengBroTheme
 
 class MainActivity : ComponentActivity() {
     private val viewModel: PlayerViewModel by viewModels()
+    private var introFinished by mutableStateOf(false)
 
     private val pipReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -50,15 +55,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= 31) {
+            // Remove the system icon as soon as the branded screen is drawn.
+            splashScreen.setOnExitAnimationListener { it.remove() }
+        }
+        enableEdgeToEdge(navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        requestNotificationPermission()
-        handleIncoming(intent)
         viewModel.requestEnterPip = { enterPip() }
         setContent {
             val state by viewModel.ui.collectAsStateWithLifecycle()
+            LaunchedEffect(introFinished, state.browsing) {
+                val light = introFinished && state.browsing
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = light
+                    isAppearanceLightNavigationBars = light
+                }
+            }
             LaunchedEffect(state.chrome, state.isInPictureInPicture) {
                 if (!state.isInPictureInPicture) {
                     applyChrome(state.chrome == ChromeMode.Fullscreen)
@@ -83,7 +97,15 @@ class MainActivity : ComponentActivity() {
                 onDispose { runCatching { unregisterReceiver(pipReceiver) } }
             }
             FengBroTheme {
-                PlayerScreen(viewModel)
+                if (introFinished) {
+                    PlayerScreen(viewModel)
+                } else {
+                    PlayerIntro {
+                        introFinished = true
+                        handleIncoming(intent)
+                        requestNotificationPermission()
+                    }
+                }
             }
         }
     }
@@ -91,7 +113,8 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleIncoming(intent)
+        // During the intro the latest launch intent is handled once, when it ends.
+        if (introFinished) handleIncoming(intent)
     }
 
     override fun onUserLeaveHint() {
