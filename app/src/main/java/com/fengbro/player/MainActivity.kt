@@ -112,6 +112,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) viewModel.onAppBackgrounded()
+    }
+
     override fun onDestroy() {
         viewModel.requestEnterPip = null
         val attrs = window.attributes

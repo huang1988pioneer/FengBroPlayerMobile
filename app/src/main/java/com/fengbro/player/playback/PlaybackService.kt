@@ -1,10 +1,12 @@
 package com.fengbro.player.playback
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -55,13 +57,23 @@ class PlaybackService : MediaSessionService() {
             ): MediaNotification {
                 // A56 may dismiss the notification during startup. Media3's default
                 // delete intent sends KEYCODE_MEDIA_STOP, even on a system dismissal.
-                fun withoutStop(value: MediaNotification): MediaNotification {
+                val ongoing = mediaSession.player.playWhenReady
+                fun prepareControls(value: MediaNotification): MediaNotification {
                     value.notification.deleteIntent = null
+                    if (ongoing) {
+                        value.notification.flags = value.notification.flags or Notification.FLAG_ONGOING_EVENT
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            val notification = Notification.Builder.recoverBuilder(
+                                this@PlaybackService, value.notification,
+                            ).setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE).build()
+                            return MediaNotification(value.notificationId, notification)
+                        }
+                    }
                     return value
                 }
-                return withoutStop(notifications.createNotification(
+                return prepareControls(notifications.createNotification(
                     mediaSession, mediaButtonPreferences, actionFactory,
-                ) { onNotificationChangedCallback.onNotificationChanged(withoutStop(it)) })
+                ) { onNotificationChangedCallback.onNotificationChanged(prepareControls(it)) })
             }
         })
         mediaSession = MediaSession.Builder(this, engine.player)
@@ -127,6 +139,7 @@ class PlaybackService : MediaSessionService() {
                 val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
                     .add(SessionCommand(PlaybackProtocol.PLAY_URI, Bundle.EMPTY))
                     .add(SessionCommand(PlaybackProtocol.PLAY_RESOLVED, Bundle.EMPTY))
+                    .add(SessionCommand(PlaybackProtocol.REFRESH_NOTIFICATION, Bundle.EMPTY))
                     .add(SessionCommand(PlaybackProtocol.STOP_SERVICE, Bundle.EMPTY))
                     .build()
                 builder.setAvailableSessionCommands(commands)
@@ -143,6 +156,10 @@ class PlaybackService : MediaSessionService() {
             when (customCommand.customAction) {
                 PlaybackProtocol.PLAY_URI -> PlaybackProtocol.playUri(engine, args)
                 PlaybackProtocol.PLAY_RESOLVED -> PlaybackProtocol.playResolved(engine, args)
+                PlaybackProtocol.REFRESH_NOTIFICATION -> {
+                    // Repost the existing media session, never create a second notification.
+                    if (engine.hasMedia && engine.player.playWhenReady) triggerNotificationUpdate()
+                }
                 PlaybackProtocol.STOP_SERVICE -> stopPlaybackAndForeground()
                 else -> return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
             }

@@ -119,6 +119,8 @@ class PlaybackConnection(context: Context) {
         it.clearMediaItems()
     }
 
+    fun refreshNotification() = send(PlaybackProtocol.REFRESH_NOTIFICATION, Bundle.EMPTY)
+
     fun stopService() = send(PlaybackProtocol.STOP_SERVICE, Bundle.EMPTY)
 
     fun setRate(rate: Float) = withController { it.setPlaybackSpeed(rate.coerceIn(0.25f, 4f)) }

@@ -7,6 +7,7 @@ import com.fengbro.player.core.model.ResolvedStream
 internal object PlaybackProtocol {
     const val PLAY_URI = "com.fengbro.player.command.PLAY_URI"
     const val PLAY_RESOLVED = "com.fengbro.player.command.PLAY_RESOLVED"
+    const val REFRESH_NOTIFICATION = "com.fengbro.player.command.REFRESH_NOTIFICATION"
     const val STOP_SERVICE = "com.fengbro.player.command.STOP_SERVICE"
     const val EVENT_NEXT = "com.fengbro.player.event.NEXT"
     const val EVENT_PREVIOUS = "com.fengbro.player.event.PREVIOUS"

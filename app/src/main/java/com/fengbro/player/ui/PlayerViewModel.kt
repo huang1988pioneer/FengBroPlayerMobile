@@ -354,6 +354,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun onAppBackgrounded() {
+        if (_ui.value.current != null) engine.refreshNotification()
+    }
+
     fun stopMedia() {
         startupCheck?.cancel()
         engine.stop()
