@@ -1,6 +1,5 @@
 package com.fengbro.player.ui.components
 
-import android.view.LayoutInflater
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.infiniteRepeatable
@@ -41,12 +40,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
-import com.fengbro.player.R
 import com.fengbro.player.core.gesture.DragKind
 import com.fengbro.player.core.gesture.TapZone
 import com.fengbro.player.core.layout.PlayerWindowSpec
@@ -70,6 +65,7 @@ fun PlayerStage(
     state: PlayerUiState,
     clock: PlaybackClock,
     player: Player?,
+    zoom: VideoZoomState,
     onToggleChrome: () -> Unit,
     onDoubleTap: (TapZone) -> Unit,
     onLongPressStart: () -> Unit,
@@ -89,25 +85,9 @@ fun PlayerStage(
     ) {
         when {
             state.isVideoStage -> {
-                AndroidView(
-                    factory = { context ->
-                        (LayoutInflater.from(context).inflate(R.layout.player_view, null) as PlayerView).apply {
-                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            this.player = player
-                        }
-                    },
-                    update = { view ->
-                        if (view.player !== player) {
-                            view.player = player
-                        }
-                        view.resizeMode = if (state.videoFill) {
-                            AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                        } else {
-                            AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        }
-                    },
-                    onRelease = { it.player = null },
-                    modifier = Modifier.fillMaxSize(),
+                ZoomableVideo(
+                    player, state.videoFill, zoom.takeUnless { state.isInPictureInPicture },
+                    modifier = Modifier.padding(end = contentEndInsetDp.dp),
                 )
             }
             else -> {
@@ -127,6 +107,7 @@ fun PlayerStage(
                     .padding(end = contentEndInsetDp.dp)
                     .playerGestures(
                         itemId = state.current.id,
+                        zoom = zoom.takeIf { state.isVideoStage },
                         onSingleTap = onToggleChrome,
                         onDoubleTap = onDoubleTap,
                         onLongPressStart = onLongPressStart,

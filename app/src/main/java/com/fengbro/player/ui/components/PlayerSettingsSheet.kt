@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.C
 import com.fengbro.player.core.gesture.PlayerGestureMath
 import com.fengbro.player.ui.PlayerUiState
+import com.fengbro.player.ui.ScreenRotation
 import com.fengbro.player.ui.rememberPlayerWindowSpec
 import com.fengbro.player.ui.theme.Accent
 import com.fengbro.player.ui.theme.BgPanel
@@ -60,6 +61,8 @@ fun PlayerSettingsSheet(
     onDismiss: () -> Unit,
     onRate: (Float) -> Unit,
     onToggleFill: () -> Unit,
+    zoom: VideoZoomState,
+    onRotation: (ScreenRotation) -> Unit,
     onTracks: (Int) -> Unit,
     onLock: () -> Unit,
     onClearSubtitle: () -> Unit,
@@ -78,10 +81,40 @@ fun PlayerSettingsSheet(
 ) {
     val spec = rememberPlayerWindowSpec()
     val context = LocalContext.current
-    var guide by remember { mutableStateOf(false) }
+    var page by remember(state.current?.id) { mutableStateOf(SettingsPage.Tools) }
     val body: @Composable () -> Unit = {
-        if (guide) {
-            GestureGuide(onBack = { guide = false }, onDismiss = onDismiss)
+        if (page != SettingsPage.Tools) {
+            val guide = page == SettingsPage.Guide
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { page = SettingsPage.Tools }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回更多選單", tint = TextPrimary)
+                    }
+                    Text(if (guide) "手勢操作" else "畫面設定", Modifier.weight(1f), color = TextPrimary, fontSize = 19.sp)
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, "關閉", tint = TextPrimary)
+                    }
+                }
+                if (guide) GestureGuide() else {
+                    Text("螢幕旋轉", color = TextSecondary, fontSize = 14.sp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ScreenRotation.entries.forEach { rotation ->
+                            OptionChip(rotation.label, rotation == state.screenRotation) { onRotation(rotation) }
+                        }
+                    }
+                    HorizontalDivider(color = BorderSubtle)
+                    Text("影片縮放", color = TextSecondary, fontSize = 14.sp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(1f, 1.5f, 2f, 3f, 4f).forEach { scale ->
+                            OptionChip(if (scale == 1f) "還原" else "${trimRate(scale)}×", scale == zoom.scale) {
+                                zoom.setScale(scale)
+                                onDismiss()
+                            }
+                        }
+                    }
+                    Text("雙指開合縮放影片，放大後用單指拖曳。", color = TextSecondary, fontSize = 14.sp)
+                }
+            }
         } else Column(Modifier.fillMaxWidth()) {
             val current = state.current
             if (current != null) {
@@ -93,7 +126,7 @@ fun PlayerSettingsSheet(
                         ToolButton(Icons.Default.AspectRatio, if (state.videoFill) "符合螢幕" else "填滿畫面", onToggleFill)
                         ToolButton(Icons.Default.Audiotrack, "音軌") { onTracks(C.TRACK_TYPE_AUDIO) }
                         ToolButton(Icons.Default.Subtitles, "字幕") { onTracks(C.TRACK_TYPE_TEXT) }
-                        ToolButton(Icons.Default.TouchApp, "手勢操作") { guide = true }
+                        ToolButton(Icons.Default.TouchApp, "手勢操作") { page = SettingsPage.Guide }
                         ToolButton(Icons.Default.Lock, "鎖定控制", onLock)
                         ToolButton(Icons.Default.PictureInPictureAlt, "子母畫面", onEnterPip)
                         ToolButton(Icons.Default.Info, "影片資訊", onToggleInfo)
@@ -103,7 +136,7 @@ fun PlayerSettingsSheet(
                         if (liked) "取消收藏" else "加入收藏", onFavorite)
                     ToolButton(Icons.Default.AddCircleOutline, "加入檔案", onQueueFile)
                     ToolButton(Icons.Default.Share, "分享") { onDismiss(); shareMedia(context, current) }
-                    if (state.isVideoStage) ToolButton(Icons.Default.Troubleshoot, "播放診斷", onDiagnostics)
+                    if (state.isVideoStage) ToolButton(Icons.Default.ScreenRotation, "畫面設定") { page = SettingsPage.Display }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 14.dp), color = BorderSubtle)
             }
@@ -114,19 +147,10 @@ fun PlayerSettingsSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { rate ->
-                    val selected = state.playbackRate == rate
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onRate(rate); onDismiss() },
-                        label = { Text(if (rate == 1f) "1×" else "${trimRate(rate)}×") },
-                        shape = RoundedCornerShape(999.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Accent,
-                            selectedLabelColor = TextOnAccent,
-                            containerColor = BorderSubtle,
-                            labelColor = TextPrimary,
-                        ),
-                    )
+                    OptionChip("${trimRate(rate)}×", state.playbackRate == rate) {
+                        onRate(rate)
+                        onDismiss()
+                    }
                 }
             }
 
@@ -138,7 +162,7 @@ fun PlayerSettingsSheet(
                     SheetRow("關閉歌詞", onClearLyric)
                 }
             }
-            if (!state.isVideoStage) SheetRow("播放診斷", onDiagnostics)
+            SheetRow("播放診斷", onDiagnostics)
             if (current != null) SheetRow("停止播放並關閉背景服務", onStop)
 
             HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderSubtle)
@@ -165,26 +189,32 @@ fun PlayerSettingsSheet(
     }
 }
 
+private enum class SettingsPage { Tools, Guide, Display }
+
 @Composable
-private fun GestureGuide(onBack: () -> Unit, onDismiss: () -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回更多選單", tint = TextPrimary)
-            }
-            Text("手勢操作", Modifier.weight(1f), color = TextPrimary, fontSize = 19.sp)
-            IconButton(onClick = onDismiss) {
-                Icon(Icons.Default.Close, "關閉手勢說明", tint = TextPrimary)
-            }
-        }
-        GestureRow(Icons.Default.SwapHoriz, "向左倒轉，向右快轉", "滑動預覽時間，放開後跳轉")
-        GestureRow(Icons.Default.BrightnessHigh, "左側上下滑動", "上滑調亮，下滑調暗")
-        GestureRow(Icons.AutoMirrored.Filled.VolumeUp, "右側上下滑動", "上滑提高音量，下滑降低音量")
-        HorizontalDivider(color = BorderSubtle)
-        val seconds = PlayerGestureMath.DOUBLE_TAP_STEP_SECONDS
-        Text("雙擊左右兩側可倒轉或快轉 ${seconds} 秒。雙擊中央播放或暫停，長按以 2 倍速播放。",
-            color = TextSecondary, fontSize = 14.sp, lineHeight = 21.sp)
-    }
+private fun OptionChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected, onClick = onClick, label = { Text(label) },
+        shape = RoundedCornerShape(999.dp),
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = Accent, selectedLabelColor = TextOnAccent,
+            containerColor = BorderSubtle, labelColor = TextPrimary,
+        ),
+    )
+}
+
+@Composable
+private fun GestureGuide() {
+    GestureRow(Icons.Default.ZoomIn, "雙指縮放影片", "張開放大，捏合縮小，最多放大 4 倍")
+    GestureRow(Icons.Default.OpenWith, "放大後拖曳", "單指移動畫面，點「還原大小」重設")
+    GestureRow(Icons.Default.ScreenRotation, "旋轉螢幕", "點旋轉鍵切換直向與橫向")
+    GestureRow(Icons.Default.SwapHoriz, "向左倒轉，向右快轉", "滑動預覽時間，放開後跳轉")
+    GestureRow(Icons.Default.BrightnessHigh, "左側上下滑動", "上滑調亮，下滑調暗")
+    GestureRow(Icons.AutoMirrored.Filled.VolumeUp, "右側上下滑動", "上滑提高音量，下滑降低音量")
+    HorizontalDivider(color = BorderSubtle)
+    val seconds = PlayerGestureMath.DOUBLE_TAP_STEP_SECONDS
+    Text("雙擊左右兩側可倒轉或快轉 ${seconds} 秒。雙擊中央播放或暫停，長按以 2 倍速播放。",
+        color = TextSecondary, fontSize = 14.sp, lineHeight = 21.sp)
 }
 
 @Composable

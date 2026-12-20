@@ -40,6 +40,7 @@ import com.fengbro.player.ui.components.PlayerSettingsSheet
 import com.fengbro.player.ui.components.PlayerStage
 import com.fengbro.player.ui.components.PlaylistDock
 import com.fengbro.player.ui.components.TrackMenu
+import com.fengbro.player.ui.components.VideoZoomState
 import com.fengbro.player.ui.theme.Accent
 import com.fengbro.player.ui.theme.BgApp
 import com.fengbro.player.ui.theme.BgPanel
@@ -54,6 +55,7 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
     val clock by viewModel.clock.collectAsStateWithLifecycle()
     val player by viewModel.playbackPlayer.collectAsStateWithLifecycle()
     val spec = rememberPlayerWindowSpec()
+    val zoom = remember(state.current?.id, state.videoFill) { VideoZoomState() }
     val sidePlaylist = spec.useSidePlaylist && state.isPlaylistVisible && !state.isInPictureInPicture
     val sheetPlaylist = !spec.useSidePlaylist && state.isPlaylistVisible && !state.isInPictureInPicture
     val afterPick: () -> Unit = {
@@ -138,6 +140,7 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
             state = state,
             clock = clock,
             player = player,
+            zoom = zoom,
             onToggleChrome = viewModel::toggleChrome,
             onDoubleTap = viewModel::onDoubleTap,
             onLongPressStart = viewModel::startSpeedBoost,
@@ -154,6 +157,7 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
             state = state,
             clock = clock,
             spec = spec,
+            zoom = zoom,
             viewModel = viewModel,
             onTracks = { trackMenu = it; viewModel.showChrome(autoHide = false) },
             onLyrics = { if (state.hasLyrics) lyricsOpen = true else launchLyric() },
@@ -254,6 +258,8 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
             onDismiss = viewModel::closeSettings,
             onRate = viewModel::setPlaybackRate,
             onToggleFill = viewModel::toggleVideoFill,
+            zoom = zoom,
+            onRotation = viewModel::setScreenRotation,
             onTracks = { type ->
                 viewModel.closeSettings()
                 trackMenu = type

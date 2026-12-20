@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,6 +44,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,18 +76,21 @@ import com.fengbro.player.ui.GestureHud
 import com.fengbro.player.ui.PlaybackClock
 import com.fengbro.player.ui.PlayerUiState
 import com.fengbro.player.ui.PlayerViewModel
+import com.fengbro.player.ui.ScreenRotation
 import com.fengbro.player.ui.theme.Accent
 import com.fengbro.player.ui.theme.AccentGlow
 import com.fengbro.player.ui.theme.TextOnAccent
 import com.fengbro.player.ui.theme.TextPrimary
 import com.fengbro.player.ui.theme.TextSecondary
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 @Composable
 fun PlayerOverlay(
     state: PlayerUiState,
     clock: PlaybackClock,
     spec: PlayerWindowSpec,
+    zoom: VideoZoomState,
     viewModel: PlayerViewModel,
     onTracks: (Int) -> Unit,
     onLyrics: () -> Unit,
@@ -123,14 +128,26 @@ fun PlayerOverlay(
                         }
                     }
                     if (video) {
-                        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            RateButton(state, viewModel)
-                            OverlayIcon(Icons.AutoMirrored.Filled.PlaylistPlay, "播放清單") {
-                                viewModel.showDock(SideDockPane.Playlist)
+                        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                            val showFavorite = maxWidth >= 336.dp
+                            val showPip = maxWidth >= 288.dp
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                RateButton(state, viewModel)
+                                OverlayIcon(Icons.AutoMirrored.Filled.PlaylistPlay, "播放清單") {
+                                    viewModel.showDock(SideDockPane.Playlist)
+                                }
+                                OverlayIcon(if (state.isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                    if (state.isMuted) "取消靜音" else "靜音", viewModel::toggleMute)
+                                if (showFavorite) FavoriteButton(state, viewModel)
+                                Spacer(Modifier.weight(1f))
+                                val next = if (spec.widthDp > spec.heightDp) ScreenRotation.Portrait else ScreenRotation.Landscape
+                                OverlayIcon(Icons.Default.ScreenRotation, "旋轉螢幕至${next.label}") {
+                                    viewModel.setScreenRotation(next)
+                                }
+                                OverlayIcon(Icons.Default.AspectRatio, if (state.videoFill) "符合螢幕" else "填滿螢幕",
+                                    viewModel::toggleVideoFill)
+                                if (showPip) OverlayIcon(Icons.Default.PictureInPictureAlt, "子母畫面", viewModel::enterPictureInPicture)
                             }
-                            OverlayIcon(if (state.isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                                if (state.isMuted) "取消靜音" else "靜音", viewModel::toggleMute)
-                            FavoriteButton(state, viewModel)
                         }
                     }
                 }
@@ -209,13 +226,6 @@ fun PlayerOverlay(
                         }
                     }
                 }
-                if (video) {
-                    Row(Modifier.align(Alignment.TopEnd).padding(top = 56.dp, end = 4.dp)) {
-                        OverlayIcon(Icons.Default.AspectRatio, if (state.videoFill) "符合螢幕" else "填滿螢幕",
-                            viewModel::toggleVideoFill)
-                        OverlayIcon(Icons.Default.PictureInPictureAlt, "子母畫面", viewModel::enterPictureInPicture)
-                    }
-                }
             }
         }
         if (!state.isChromeVisible && !state.isControlsLocked && video) {
@@ -228,8 +238,43 @@ fun PlayerOverlay(
                 Icon(Icons.Default.Lock, "解鎖控制", tint = TextPrimary)
             }
         }
+        if (video && !state.isControlsLocked) {
+            ZoomIndicator(zoom, state.isChromeVisible, viewModel::onUserActivity)
+        }
         GestureHudLayer(state)
         FlashBanner(state.flashMessage, Modifier.align(Alignment.TopCenter))
+    }
+}
+
+@Composable
+private fun ZoomIndicator(zoom: VideoZoomState, controlsVisible: Boolean, onActivity: () -> Unit) {
+    var recentlyMoved by remember(zoom) { mutableStateOf(false) }
+    LaunchedEffect(zoom.manipulating) {
+        if (zoom.manipulating) {
+            recentlyMoved = true
+        } else if (recentlyMoved) {
+            delay(700)
+            recentlyMoved = false
+        }
+    }
+    val percent = "${(zoom.scale * 100).roundToInt()}%"
+    val reset = controlsVisible && zoom.scale > 1f && !zoom.manipulating
+    if (!reset && !recentlyMoved) return
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 110.dp),
+        contentAlignment = Alignment.BottomCenter) {
+        if (reset) {
+            TextButton(
+                onClick = { zoom.setScale(1f); onActivity() },
+                modifier = Modifier.background(Color(0xDF09141F), CircleShape),
+            ) {
+                Icon(Icons.Default.ZoomOutMap, null, tint = Accent, modifier = Modifier.size(20.dp))
+                Text("  $percent  ·  還原大小 ", color = TextPrimary, fontSize = 14.sp)
+            }
+        } else {
+            Text(percent, color = AccentGlow, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.background(Color(0xDF09141F), CircleShape)
+                    .padding(horizontal = 18.dp, vertical = 8.dp))
+        }
     }
 }
 

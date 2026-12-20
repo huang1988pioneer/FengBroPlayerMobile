@@ -37,6 +37,8 @@ import com.fengbro.player.playback.PlaybackService
 import com.fengbro.player.ui.PlayerIntro
 import com.fengbro.player.ui.PlayerScreen
 import com.fengbro.player.ui.PlayerViewModel
+import com.fengbro.player.ui.PlayerUiState
+import com.fengbro.player.ui.ScreenRotation
 import com.fengbro.player.ui.theme.FengBroTheme
 
 class MainActivity : ComponentActivity() {
@@ -73,10 +75,9 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = light
                 }
             }
-            LaunchedEffect(state.chrome, state.isInPictureInPicture) {
-                if (!state.isInPictureInPicture) {
-                    applyChrome(state.chrome == ChromeMode.Fullscreen)
-                }
+            LaunchedEffect(state.chrome, state.screenRotation, state.isControlsLocked,
+                state.isVideoStage, state.browsing, state.isInPictureInPicture) {
+                if (!state.isInPictureInPicture) applyChrome(state)
             }
             val brightness = if (introFinished && !state.browsing && !state.isInPictureInPicture) {
                 state.screenBrightness
@@ -134,7 +135,7 @@ class MainActivity : ComponentActivity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         viewModel.setInPictureInPicture(isInPictureInPictureMode)
         if (!isInPictureInPictureMode) {
-            applyChrome(viewModel.ui.value.chrome == ChromeMode.Fullscreen)
+            applyChrome(viewModel.ui.value)
         }
     }
 
@@ -272,17 +273,24 @@ class MainActivity : ComponentActivity() {
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
     }
 
-    private fun applyChrome(fullscreen: Boolean) {
+    private fun applyChrome(state: PlayerUiState) {
         if (isInPictureInPictureMode) return
         val controller = WindowInsetsControllerCompat(window, window.decorView)
-        if (fullscreen) {
+        val video = state.isVideoStage && !state.browsing
+        if (video && state.chrome == ChromeMode.Fullscreen) {
             controller.hide(WindowInsetsCompat.Type.systemBars())
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         } else {
             controller.show(WindowInsetsCompat.Type.systemBars())
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
+        val orientation = when {
+            !video -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            state.isControlsLocked -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
+            state.screenRotation == ScreenRotation.Portrait -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            state.screenRotation == ScreenRotation.Landscape -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        if (requestedOrientation != orientation) requestedOrientation = orientation
     }
 }

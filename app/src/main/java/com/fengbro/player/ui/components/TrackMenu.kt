@@ -26,9 +26,10 @@ import com.fengbro.player.ui.theme.TextPrimary
 @Composable
 fun PlayerPanel(dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = dismiss),
+        BoxWithConstraints(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = dismiss),
             contentAlignment = Alignment.CenterEnd) {
-            Column(Modifier.widthIn(max = 360.dp).fillMaxWidth(.88f).fillMaxHeight().background(BgPanel.copy(alpha = .94f))
+            val panelWidth = minOf(360.dp, maxWidth * .9f)
+            Column(Modifier.width(panelWidth).fillMaxHeight().background(BgPanel.copy(alpha = .94f))
                 .clickable(interactionSource = null, indication = null) {}
                 .verticalScroll(rememberScrollState()).padding(18.dp), content = content)
         }

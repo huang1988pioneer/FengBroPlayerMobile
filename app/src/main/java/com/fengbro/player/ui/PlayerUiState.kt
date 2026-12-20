@@ -30,6 +30,10 @@ sealed class GestureHud {
     data object SpeedBoost : GestureHud()
 }
 
+enum class ScreenRotation(val label: String) {
+    System("跟隨系統"), Portrait("直向"), Landscape("橫向"),
+}
+
 data class PlayerUiState(
     val playlist: List<MediaItem> = emptyList(),
     val recent: List<RecentPlayEntry> = emptyList(),
@@ -51,6 +55,7 @@ data class PlayerUiState(
     val isSettingsVisible: Boolean = false,
     val dockPane: SideDockPane = SideDockPane.Playlist,
     val chrome: ChromeMode = ChromeMode.Normal,
+    val screenRotation: ScreenRotation = ScreenRotation.System,
     val isChromeVisible: Boolean = true,
     val isControlBarVisible: Boolean = true,
     val isControlsLocked: Boolean = false,

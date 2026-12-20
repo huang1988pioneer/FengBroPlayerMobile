@@ -75,6 +75,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var savedRateBeforeBoost = 1f
     private var activeDrag: DragKind? = null
     private var dragStartLevel = 0f
+    private var dragStartVolume = 1f
     private var dragStartMs = 0L
     private var dragDurationMs = 0L
     var requestEnterPip: (() -> Unit)? = null
@@ -551,6 +552,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 _ui.update {
                     it.copy(
                         current = null,
+                        chrome = ChromeMode.Normal,
+                        screenRotation = ScreenRotation.System,
                         activeKind = MediaKind.None,
                         isPlaying = false,
                         coverBytes = null,
@@ -628,6 +631,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _clock.update { it.copy(progress = seekTarget) }
         }
         isSeeking = false
+    }
+
+    fun setScreenRotation(rotation: ScreenRotation) {
+        val state = _ui.value
+        if (!state.isVideoStage || state.isControlsLocked || state.isInPictureInPicture) return
+        _ui.update { it.copy(screenRotation = rotation, isSettingsVisible = false) }
+        onUserActivity()
     }
 
     fun toggleFullscreen() {
@@ -734,6 +744,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             dragStartMs = engine.time.coerceIn(0L, dragDurationMs)
             beginSeek()
         } else {
+            dragStartVolume = state.volume
             dragStartLevel = when {
                 kind == DragKind.Brightness -> state.screenBrightness
                 state.isMuted -> 0f
@@ -784,8 +795,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             } else {
                 endSeek()
             }
+        } else if (cancelled) {
+            // If a second finger starts a pinch, undo the provisional one-finger adjustment.
+            if (kind == DragKind.Brightness) {
+                _ui.update { it.copy(screenBrightness = dragStartLevel) }
+            } else {
+                engine.volume = dragStartLevel
+                _ui.update { it.copy(volume = dragStartVolume, isMuted = dragStartLevel == 0f) }
+            }
         } else {
-            // Levels are applied live. Persist only once, even for a long swipe.
             savePreferences()
         }
         scheduleClearHud(if (cancelled) 0 else 700) {
@@ -838,6 +856,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 _clock.value = PlaybackClock()
                 publishLists(_ui.value.copy(
                     current = null, activeKind = MediaKind.None, coverBytes = null,
+                    screenRotation = ScreenRotation.System,
                     lyrics = emptyList(), hasLyrics = false, localPlaybackError = null,
                     hasSubtitle = false, subtitleName = "", gestureHud = GestureHud.Hidden,
                     windowTitle = appName(), statusDetail = "", statusMessage = "就緒",
@@ -929,7 +948,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (wasCurrent) {
             val next = playlist.firstPlayable()
             if (next != null) selectMedia(next) else stopMedia().also {
-                _ui.update { it.copy(current = null, activeKind = MediaKind.None, windowTitle = appName()) }
+                _ui.update { it.copy(current = null, activeKind = MediaKind.None, windowTitle = appName(),
+                    chrome = ChromeMode.Normal, screenRotation = ScreenRotation.System) }
             }
         }
         publishLists(_ui.value.copy(statusMessage = "已自清單移除：${item.title}"))
@@ -952,6 +972,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _ui.update {
                 it.copy(
                     chrome = mode,
+                    screenRotation = if (it.screenRotation == ScreenRotation.System) {
+                        ScreenRotation.Landscape
+                    } else it.screenRotation,
                     isPlaylistVisible = false,
                     isSettingsVisible = false,
                     isChromeVisible = true,
@@ -964,6 +987,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _ui.update {
                 it.copy(
                     chrome = mode,
+                    screenRotation = ScreenRotation.System,
                     isPlaylistVisible = playlistVisibleBeforeFs,
                     isChromeVisible = true,
                     isControlBarVisible = true,
@@ -1118,6 +1142,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _ui.update {
             it.copy(
                 current = item,
+                screenRotation = if (it.current != null && it.isVideoStage && item.kind == MediaKind.Video) {
+                    it.screenRotation
+                } else ScreenRotation.System,
+                chrome = if (it.current != null && item.kind == MediaKind.Video) it.chrome else ChromeMode.Normal,
                 minimized = minimized,
                 gestureHud = GestureHud.Hidden,
                 loopStartMs = null,
