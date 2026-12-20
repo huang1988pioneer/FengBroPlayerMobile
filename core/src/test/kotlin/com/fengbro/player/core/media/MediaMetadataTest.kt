@@ -12,6 +12,17 @@ import java.nio.file.Path
 import kotlin.io.path.writeText
 
 class MediaMetadataTest {
+    @Test
+    fun `search ignores surrounding whitespace and clearing restores results`() {
+        fun matches(query: String) = MediaMetadata.matchesSearch(query, "Clip 01", "Sam", "旅遊")
+        assertTrue(matches("　clip 01 "))
+        assertTrue(matches(" SAM "))
+        assertTrue(matches(" 旅遊 "))
+        assertFalse(matches("Clip 02"))
+        assertTrue(matches("   "))
+        assertTrue(matches(""))
+    }
+
     @ParameterizedTest
     @ValueSource(strings = ["song.mp3", "A.FLAC", "x.m4a", "voice.opus"])
     fun `classifies audio extensions`(path: String) {

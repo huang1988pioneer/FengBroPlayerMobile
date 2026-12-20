@@ -22,6 +22,11 @@ object MediaMetadata {
         "AlbumArt.jpg", "AlbumArtSmall.jpg", "front.jpg", "Front.jpg",
     )
 
+    fun matchesSearch(query: String, title: String, subtitle: String, group: String): Boolean {
+        val term = query.trim()
+        return term.isEmpty() || title.contains(term, true) || subtitle.contains(term, true) || group.contains(term, true)
+    }
+
     fun isAudio(path: String): Boolean =
         audioExtensions.any { path.endsWith(it, ignoreCase = true) }
 

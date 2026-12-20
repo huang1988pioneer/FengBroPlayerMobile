@@ -9,6 +9,22 @@ import org.junit.jupiter.api.Test
 
 class PlaylistManagerTest {
     @Test
+    fun `clearing a folder releases its playback scope when reopening all videos`() {
+        val manager = PlaylistManager()
+        val a = PlaylistManager.fromLocalPath("/one/a.mp4")!!
+        val b = PlaylistManager.fromLocalPath("/two/b.mp4")!!
+        manager.add(b)
+        manager.prioritize(listOf(a))
+        assertEquals(a, manager.findPlayable(0, 1))
+        manager.clear()
+        assertNull(manager.firstPlayable())
+        assertNull(manager.findPlayable(0, -1))
+        manager.add(a)
+        manager.add(b)
+        assertEquals(b, manager.findPlayable(0, 1))
+    }
+
+    @Test
     fun `playing a visible collection keeps queued metadata and does not duplicate files`() {
         val manager = PlaylistManager()
         val a = PlaylistManager.fromLocalPath("/old/a.mp3")!!

@@ -181,8 +181,7 @@ fun LibraryBrowser(
     val filtered = remember(source, query, group, sort, descending, tab, musicPage) {
         val results = source.filter { entry ->
             (group == null || groupKey(entry) == group) &&
-                (query.isBlank() || entry.item.title.contains(query, true) ||
-                    entry.item.subtitle.contains(query, true) || groupKey(entry).contains(query, true))
+                MediaMetadata.matchesSearch(query, entry.item.title, entry.item.subtitle, groupKey(entry))
         }
         when {
             music && musicPage == 1 -> if (descending) results.asReversed() else results
