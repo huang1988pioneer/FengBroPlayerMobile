@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,23 +17,32 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.C
+import com.fengbro.player.core.gesture.PlayerGestureMath
 import com.fengbro.player.ui.PlayerUiState
 import com.fengbro.player.ui.rememberPlayerWindowSpec
 import com.fengbro.player.ui.theme.Accent
@@ -41,6 +51,7 @@ import com.fengbro.player.ui.theme.BorderSubtle
 import com.fengbro.player.ui.theme.TextMuted
 import com.fengbro.player.ui.theme.TextOnAccent
 import com.fengbro.player.ui.theme.TextPrimary
+import com.fengbro.player.ui.theme.TextSecondary
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -49,7 +60,8 @@ fun PlayerSettingsSheet(
     onDismiss: () -> Unit,
     onRate: (Float) -> Unit,
     onToggleFill: () -> Unit,
-    onOpenSubtitle: () -> Unit,
+    onTracks: (Int) -> Unit,
+    onLock: () -> Unit,
     onClearSubtitle: () -> Unit,
     onOpenLyric: () -> Unit,
     onClearLyric: () -> Unit,
@@ -66,8 +78,11 @@ fun PlayerSettingsSheet(
 ) {
     val spec = rememberPlayerWindowSpec()
     val context = LocalContext.current
+    var guide by remember { mutableStateOf(false) }
     val body: @Composable () -> Unit = {
-        Column(Modifier.fillMaxWidth()) {
+        if (guide) {
+            GestureGuide(onBack = { guide = false }, onDismiss = onDismiss)
+        } else Column(Modifier.fillMaxWidth()) {
             val current = state.current
             if (current != null) {
                 FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 4,
@@ -76,7 +91,10 @@ fun PlayerSettingsSheet(
                     ToolButton(Icons.AutoMirrored.Filled.PlaylistPlay, "播放清單", onQueue)
                     if (state.isVideoStage) {
                         ToolButton(Icons.Default.AspectRatio, if (state.videoFill) "符合螢幕" else "填滿畫面", onToggleFill)
-                        ToolButton(Icons.Default.Subtitles, "字幕", onOpenSubtitle)
+                        ToolButton(Icons.Default.Audiotrack, "音軌") { onTracks(C.TRACK_TYPE_AUDIO) }
+                        ToolButton(Icons.Default.Subtitles, "字幕") { onTracks(C.TRACK_TYPE_TEXT) }
+                        ToolButton(Icons.Default.TouchApp, "手勢操作") { guide = true }
+                        ToolButton(Icons.Default.Lock, "鎖定控制", onLock)
                         ToolButton(Icons.Default.PictureInPictureAlt, "子母畫面", onEnterPip)
                         ToolButton(Icons.Default.Info, "影片資訊", onToggleInfo)
                     }
@@ -85,6 +103,7 @@ fun PlayerSettingsSheet(
                         if (liked) "取消收藏" else "加入收藏", onFavorite)
                     ToolButton(Icons.Default.AddCircleOutline, "加入檔案", onQueueFile)
                     ToolButton(Icons.Default.Share, "分享") { onDismiss(); shareMedia(context, current) }
+                    if (state.isVideoStage) ToolButton(Icons.Default.Troubleshoot, "播放診斷", onDiagnostics)
                 }
                 HorizontalDivider(Modifier.padding(vertical = 14.dp), color = BorderSubtle)
             }
@@ -119,7 +138,7 @@ fun PlayerSettingsSheet(
                     SheetRow("關閉歌詞", onClearLyric)
                 }
             }
-            SheetRow("播放診斷", onDiagnostics)
+            if (!state.isVideoStage) SheetRow("播放診斷", onDiagnostics)
             if (current != null) SheetRow("停止播放並關閉背景服務", onStop)
 
             HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderSubtle)
@@ -142,6 +161,42 @@ fun PlayerSettingsSheet(
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 22.dp)) {
                 body()
             }
+        }
+    }
+}
+
+@Composable
+private fun GestureGuide(onBack: () -> Unit, onDismiss: () -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回更多選單", tint = TextPrimary)
+            }
+            Text("手勢操作", Modifier.weight(1f), color = TextPrimary, fontSize = 19.sp)
+            IconButton(onClick = onDismiss) {
+                Icon(Icons.Default.Close, "關閉手勢說明", tint = TextPrimary)
+            }
+        }
+        GestureRow(Icons.Default.SwapHoriz, "向左倒轉，向右快轉", "滑動預覽時間，放開後跳轉")
+        GestureRow(Icons.Default.BrightnessHigh, "左側上下滑動", "上滑調亮，下滑調暗")
+        GestureRow(Icons.AutoMirrored.Filled.VolumeUp, "右側上下滑動", "上滑提高音量，下滑降低音量")
+        HorizontalDivider(color = BorderSubtle)
+        val seconds = PlayerGestureMath.DOUBLE_TAP_STEP_SECONDS
+        Text("雙擊左右兩側可倒轉或快轉 ${seconds} 秒。雙擊中央播放或暫停，長按以 2 倍速播放。",
+            color = TextSecondary, fontSize = 14.sp, lineHeight = 21.sp)
+    }
+}
+
+@Composable
+private fun GestureRow(icon: ImageVector, title: String, detail: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.size(40.dp).background(Accent.copy(alpha = .12f), CircleShape),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = Accent)
+        }
+        Column {
+            Text(title, color = TextPrimary, fontSize = 16.sp)
+            Text(detail, color = TextSecondary, fontSize = 13.sp)
         }
     }
 }

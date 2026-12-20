@@ -1,7 +1,6 @@
 package com.fengbro.player.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,6 +11,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
@@ -78,6 +79,7 @@ import com.fengbro.player.ui.theme.AccentGlow
 import com.fengbro.player.ui.theme.TextOnAccent
 import com.fengbro.player.ui.theme.TextPrimary
 import com.fengbro.player.ui.theme.TextSecondary
+import kotlin.math.roundToInt
 
 @Composable
 fun PlayerOverlay(
@@ -99,7 +101,9 @@ fun PlayerOverlay(
         ) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(
-                    listOf(Color.Black.copy(alpha = if (video) .66f else 0f), Color.Transparent)))) {
+                    listOf(Color.Black.copy(alpha = if (video) .78f else 0f),
+                        Color.Black.copy(alpha = if (video) .43f else 0f), Color.Transparent)))
+                    .padding(bottom = if (video) 28.dp else 0.dp)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         OverlayIcon(if (video) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.KeyboardArrowDown,
@@ -134,9 +138,12 @@ fun PlayerOverlay(
                 Column(
                     Modifier.align(if (compactAudio) Alignment.CenterEnd else Alignment.BottomCenter)
                         .fillMaxWidth(if (compactAudio) .59f else 1f)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = if (video) .74f else 0f))))
+                        .background(Brush.verticalGradient(listOf(Color.Transparent,
+                            Color.Black.copy(alpha = if (video) .48f else 0f),
+                            Color.Black.copy(alpha = if (video) .80f else 0f))))
                         .padding(horizontal = if (video || compactAudio) 10.dp else 24.dp)
-                        .padding(top = if (compactAudio) 52.dp else 8.dp, bottom = if (spec.isCompactHeight) 0.dp else 16.dp),
+                        .padding(top = if (compactAudio) 52.dp else if (video) 28.dp else 8.dp,
+                            bottom = if (spec.isCompactHeight) 0.dp else 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (video && clock.currentLyric.isNotBlank()) Text(clock.currentLyric, color = Accent,
@@ -379,19 +386,9 @@ private fun GestureHudLayer(state: PlayerUiState) {
     when (val hud = state.gestureHud) {
         GestureHud.Hidden -> Unit
         is GestureHud.DoubleTapSeek -> DoubleTapBurst(hud)
-        is GestureHud.SeekPreview -> SeekPreviewChip(hud, Modifier)
-        is GestureHud.Volume -> LevelHud(
-            icon = Icons.AutoMirrored.Filled.VolumeUp,
-            label = "${(hud.value * 100).toInt()}%",
-            value = hud.value,
-            modifier = Modifier,
-        )
-        is GestureHud.Brightness -> LevelHud(
-            icon = Icons.Filled.BrightnessHigh,
-            label = "${(hud.value * 100).toInt()}%",
-            value = hud.value,
-            modifier = Modifier,
-        )
+        is GestureHud.SeekPreview -> SeekPreviewChip(hud)
+        is GestureHud.Volume -> LevelHud(hud.value, brightness = false)
+        is GestureHud.Brightness -> LevelHud(hud.value, brightness = true)
         GestureHud.SpeedBoost -> {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Text(
@@ -439,63 +436,61 @@ private fun DoubleTapBurst(hud: GestureHud.DoubleTapSeek) {
 }
 
 @Composable
-private fun SeekPreviewChip(hud: GestureHud.SeekPreview, modifier: Modifier) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+private fun SeekPreviewChip(hud: GestureHud.SeekPreview) {
+    val forward = hud.deltaSeconds >= 0
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
         Column(
+            modifier = Modifier.width(218.dp).background(Color(0xE509141F), RoundedCornerShape(20.dp))
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xD9000000))
-                .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
-            Text(
-                PlayerGestureMath.formatSignedSeconds(hud.deltaSeconds),
-                color = AccentGlow,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                "${MediaMetadata.formatDuration(hud.positionMs)} / ${MediaMetadata.formatDuration(hud.durationMs)}",
-                color = Color.White,
-                fontSize = 13.sp,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(if (forward) Icons.Filled.FastForward else Icons.Filled.FastRewind, null, tint = Accent)
+                Text(if (forward) "快轉" else "倒轉", color = AccentGlow, fontSize = 14.sp)
+                Text(PlayerGestureMath.formatSignedSeconds(hud.deltaSeconds), color = Accent,
+                    fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(MediaMetadata.formatDuration(hud.positionMs), color = Color.White,
+                    fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Text("/ ${MediaMetadata.formatDuration(hud.durationMs)}", color = TextSecondary, fontSize = 14.sp)
+            }
+            val progress = hud.positionMs.toFloat() / hud.durationMs.coerceAtLeast(1)
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = .24f))) {
+                Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(Accent))
+            }
         }
     }
 }
 
 @Composable
-private fun LevelHud(
-    icon: ImageVector,
-    label: String,
-    value: Float,
-    modifier: Modifier,
-) {
-    val animated by animateFloatAsState(value.coerceIn(0f, 1f), label = "level")
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xD9000000))
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+private fun LevelHud(value: Float, brightness: Boolean) {
+    val icon = when {
+        brightness -> Icons.Filled.BrightnessHigh
+        value == 0f -> Icons.AutoMirrored.Filled.VolumeOff
+        value < .5f -> Icons.AutoMirrored.Filled.VolumeDown
+        else -> Icons.AutoMirrored.Filled.VolumeUp
+    }
+    val level = value.coerceIn(0f, 1f)
+    val tint = if (brightness) Color(0xFFFFD579) else Accent
+    BoxWithConstraints(
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 20.dp),
+        contentAlignment = if (brightness) Alignment.CenterStart else Alignment.CenterEnd,
+    ) {
+        val trackHeight = (maxHeight * .43f - 80.dp).coerceIn(40.dp, 132.dp)
+        Column(
+            Modifier.width(60.dp).background(Color(0xE509141F), RoundedCornerShape(30.dp)).padding(vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            Icon(icon, contentDescription = null, tint = Color.White)
-            Column {
-                Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Canvas(Modifier.width(92.dp).height(4.dp)) {
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = 0.25f),
-                        cornerRadius = CornerRadius(2.dp.toPx()),
-                        size = size,
-                    )
-                    drawRoundRect(
-                        color = Accent,
-                        cornerRadius = CornerRadius(2.dp.toPx()),
-                        size = Size(size.width * animated, size.height),
-                    )
-                }
+            Icon(icon, if (brightness) "亮度" else "音量", tint = tint, modifier = Modifier.size(22.dp))
+            Box(Modifier.width(7.dp).height(trackHeight).clip(CircleShape).background(Color.White.copy(alpha = .22f)),
+                contentAlignment = Alignment.BottomCenter) {
+                Box(Modifier.fillMaxWidth().fillMaxHeight(level).background(tint))
             }
+            Text("${(level * 100).roundToInt()}%", color = Color.White,
+                fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

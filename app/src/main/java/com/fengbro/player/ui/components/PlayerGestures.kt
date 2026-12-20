@@ -3,136 +3,92 @@ package com.fengbro.player.ui.components
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.util.fastAny
 import com.fengbro.player.core.gesture.DragKind
 import com.fengbro.player.core.gesture.PlayerGestureMath
 import com.fengbro.player.core.gesture.TapZone
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.hypot
 
 fun Modifier.playerGestures(
-    enabled: Boolean,
+    itemId: String,
     onSingleTap: () -> Unit,
     onDoubleTap: (TapZone) -> Unit,
     onLongPressStart: () -> Unit,
     onLongPressEnd: () -> Unit,
-    onSeekDrag: (dx: Float, width: Float, finished: Boolean) -> Unit,
-    onVerticalDrag: (kind: DragKind, dy: Float, height: Float, finished: Boolean) -> Unit,
-    onVerticalDragStart: () -> Unit,
-    onSeekDragStart: () -> Unit,
-): Modifier = pointerInput(enabled) {
-    if (!enabled) return@pointerInput
+    onDragStart: (DragKind) -> Unit,
+    onDrag: (distance: Float, extent: Float) -> Unit,
+    onDragEnd: (cancelled: Boolean) -> Unit,
+): Modifier = pointerInput(itemId) {
     awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        val slop = viewConfiguration.touchSlop
-        val longPressTimeout = viewConfiguration.longPressTimeoutMillis
-        val doubleTapTimeout = viewConfiguration.doubleTapTimeoutMillis
-        val start = down.position
+        var down = awaitFirstDown()
+        var secondTap = false
         val width = size.width.toFloat()
         val height = size.height.toFloat()
-
-        val firstPhase = withTimeoutOrNull(longPressTimeout) {
-            awaitPastSlopOrUp(down.id, start, slop)
-        }
-
-        when {
-            firstPhase == null -> {
+        while (true) {
+            val event = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                awaitMotionOrUp(down)
+            }
+            if (event == null) {
                 onLongPressStart()
-                waitForPointerUp()
-                onLongPressEnd()
+                try {
+                    while (awaitPointerEvent().singlePointer(down)?.pressed == true) { /* wait for release */ }
+                } finally {
+                    onLongPressEnd()
+                }
+                break
             }
-            firstPhase is GestureProbe.Up -> {
-                val second = withTimeoutOrNull(doubleTapTimeout) {
-                    awaitFirstDown(requireUnconsumed = false)
-                }
-                if (second != null) {
-                    onDoubleTap(PlayerGestureMath.tapZone(second.position.x, width))
-                    waitForPointerUp()
-                } else {
-                    onSingleTap()
-                }
-            }
-            firstPhase is GestureProbe.Drag -> {
-                val kind = PlayerGestureMath.classifyDrag(
-                    dx = firstPhase.position.x - start.x,
-                    dy = firstPhase.position.y - start.y,
-                    startX = start.x,
-                    width = width,
-                )
-                when (kind) {
-                    DragKind.Seek -> onSeekDragStart()
-                    DragKind.Brightness, DragKind.Volume -> onVerticalDragStart()
-                }
-                emitDrag(kind, firstPhase.position, start, width, height, finished = false, onSeekDrag, onVerticalDrag)
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Main)
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    change.consume()
-                    if (!change.pressed) {
-                        emitDrag(kind, change.position, start, width, height, finished = true, onSeekDrag, onVerticalDrag)
-                        break
+            val first = event.singlePointer(down) ?: break
+            val delta = first.position - down.position
+            if (delta.getDistance() > viewConfiguration.touchSlop) {
+                // Lock the axis and the side once. Crossing the middle must not change functions.
+                val kind = PlayerGestureMath.classifyDrag(delta.x, delta.y, down.position.x, width)
+                onDragStart(kind)
+                var released = false
+                try {
+                    var change = first
+                    while (true) {
+                        change.consume()
+                        val offset = change.position - down.position
+                        if (kind == DragKind.Seek) onDrag(offset.x, width) else onDrag(offset.y, height)
+                        if (!change.pressed) {
+                            released = true
+                            break
+                        }
+                        change = awaitPointerEvent().singlePointer(down) ?: break
                     }
-                    emitDrag(kind, change.position, start, width, height, finished = false, onSeekDrag, onVerticalDrag)
+                } finally {
+                    onDragEnd(!released)
                 }
+                break
             }
-        }
-    }
-}
-
-private sealed class GestureProbe {
-    data object Up : GestureProbe()
-    data class Drag(val position: Offset) : GestureProbe()
-}
-
-private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.awaitPastSlopOrUp(
-    pointerId: androidx.compose.ui.input.pointer.PointerId,
-    start: Offset,
-    slop: Float,
-): GestureProbe {
-    while (true) {
-        val event = awaitPointerEvent(PointerEventPass.Main)
-        val change = event.changes.firstOrNull { it.id == pointerId } ?: return GestureProbe.Up
-        if (!change.pressed) {
-            change.consume()
-            return GestureProbe.Up
-        }
-        if (change.positionChanged()) {
-            val distance = hypot(change.position.x - start.x, change.position.y - start.y)
-            if (distance > slop) {
-                change.consume()
-                return GestureProbe.Drag(change.position)
+            first.consume()
+            if (secondTap) {
+                onDoubleTap(PlayerGestureMath.tapZone(down.position.x, width))
+                break
             }
+            val next = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) { awaitFirstDown() }
+            if (next == null) {
+                onSingleTap()
+                break
+            }
+            // A swipe immediately after tapping the screen is still a swipe.
+            down = next
+            secondTap = true
         }
     }
 }
 
-private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.waitForPointerUp() {
+private fun PointerEvent.singlePointer(down: PointerInputChange): PointerInputChange? =
+    changes.singleOrNull()?.takeIf { it.id == down.id && !it.isConsumed }
+
+private suspend fun AwaitPointerEventScope.awaitMotionOrUp(down: PointerInputChange): PointerEvent {
     while (true) {
-        val event = awaitPointerEvent(PointerEventPass.Main)
-        if (!event.changes.fastAny { it.pressed }) {
-            event.changes.forEach { it.consume() }
-            return
+        val event = awaitPointerEvent()
+        val change = event.singlePointer(down) ?: return event
+        if (!change.pressed || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+            return event
         }
-    }
-}
-
-private fun emitDrag(
-    kind: DragKind,
-    current: Offset,
-    start: Offset,
-    width: Float,
-    height: Float,
-    finished: Boolean,
-    onSeekDrag: (Float, Float, Boolean) -> Unit,
-    onVerticalDrag: (DragKind, Float, Float, Boolean) -> Unit,
-) {
-    when (kind) {
-        DragKind.Seek -> onSeekDrag(current.x - start.x, width, finished)
-        DragKind.Brightness, DragKind.Volume ->
-            onVerticalDrag(kind, current.y - start.y, height, finished)
     }
 }

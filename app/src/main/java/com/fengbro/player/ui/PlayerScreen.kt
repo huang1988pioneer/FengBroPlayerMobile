@@ -142,10 +142,9 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
             onDoubleTap = viewModel::onDoubleTap,
             onLongPressStart = viewModel::startSpeedBoost,
             onLongPressEnd = viewModel::endSpeedBoost,
-            onSeekDragStart = viewModel::beginSeekGesture,
-            onSeekDrag = viewModel::applySeekGesture,
-            onVerticalDragStart = viewModel::beginVerticalGesture,
-            onVerticalDrag = viewModel::applyVerticalGesture,
+            onDragStart = viewModel::beginPlayerDrag,
+            onDrag = viewModel::updatePlayerDrag,
+            onDragEnd = viewModel::endPlayerDrag,
             gesturesEnabled = !state.isInPictureInPicture && !state.isControlsLocked,
             contentEndInsetDp = if (sidePlaylist) spec.sidePaneWidthDp else 0,
             modifier = Modifier.fillMaxSize(),
@@ -255,10 +254,12 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
             onDismiss = viewModel::closeSettings,
             onRate = viewModel::setPlaybackRate,
             onToggleFill = viewModel::toggleVideoFill,
-            onOpenSubtitle = {
+            onTracks = { type ->
                 viewModel.closeSettings()
-                launchSubtitle()
+                trackMenu = type
+                viewModel.showChrome(autoHide = false)
             },
+            onLock = viewModel::toggleLock,
             onClearSubtitle = {
                 viewModel.clearSubtitle()
                 viewModel.closeSettings()

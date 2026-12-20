@@ -78,10 +78,13 @@ class MainActivity : ComponentActivity() {
                     applyChrome(state.chrome == ChromeMode.Fullscreen)
                 }
             }
-            LaunchedEffect(state.screenBrightness) {
-                val attrs = window.attributes
-                attrs.screenBrightness = state.screenBrightness
-                window.attributes = attrs
+            val brightness = if (introFinished && !state.browsing && !state.isInPictureInPicture) {
+                state.screenBrightness
+            } else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            LaunchedEffect(brightness) {
+                if (window.attributes.screenBrightness != brightness) {
+                    window.attributes = window.attributes.apply { screenBrightness = brightness }
+                }
             }
             LaunchedEffect(
                 state.isVideoStage,

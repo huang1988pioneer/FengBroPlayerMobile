@@ -26,10 +26,41 @@ class PlayerGestureMathTest {
     }
 
     @Test
-    fun `full-width swipe seeks the whole duration`() {
-        assertEquals(120.0, PlayerGestureMath.seekDeltaSeconds(200f, 200f, 120.0), 0.001)
-        assertEquals(-60.0, PlayerGestureMath.seekDeltaSeconds(-100f, 200f, 120.0), 0.001)
-        assertEquals(30.0, PlayerGestureMath.seekDeltaSeconds(100f, 200f, 0.0), 0.001)
+    fun `short clips use proportional jumps relative to the initial position`() {
+        assertEquals(45_000L, PlayerGestureMath.seekPositionMs(30_000, 100f, 400f, 60_000))
+        assertEquals(15_000L, PlayerGestureMath.seekPositionMs(30_000, -100f, 400f, 60_000))
+        assertEquals(30_000L, PlayerGestureMath.seekPositionMs(30_000, 0f, 400f, 60_000))
+    }
+
+    @Test
+    fun `long movies allow fine scrubbing in either orientation`() {
+        assertEquals(630_000L, PlayerGestureMath.seekPositionMs(600_000, 100f, 400f, 7_200_000))
+        assertEquals(570_000L, PlayerGestureMath.seekPositionMs(600_000, -200f, 800f, 7_200_000))
+        assertEquals(720_000L, PlayerGestureMath.seekPositionMs(600_000, 960f, 800f, 7_200_000))
+    }
+
+    @Test
+    fun `preview respects endpoints and missing duration`() {
+        assertEquals(0L, PlayerGestureMath.seekPositionMs(5_000, -200f, 400f, 60_000))
+        assertEquals(60_000L, PlayerGestureMath.seekPositionMs(52_000, 200f, 400f, 60_000))
+        assertEquals(5_000L, PlayerGestureMath.seekPositionMs(5_000, 200f, 400f, 0))
+        assertEquals(5_000L, PlayerGestureMath.seekPositionMs(5_000, 200f, 0f, 60_000))
+    }
+
+    @Test
+    fun `vertical direction uses the original side even near the middle`() {
+        assertEquals(DragKind.Brightness, PlayerGestureMath.classifyDrag(8f, -48f, 199f, 400f))
+        assertEquals(DragKind.Volume, PlayerGestureMath.classifyDrag(-8f, 48f, 200f, 400f))
+    }
+
+    @Test
+    fun `volume can reach silence while brightness keeps a visible minimum`() {
+        assertEquals(0f, PlayerGestureMath.level(.2f, 150f, 200f))
+        assertEquals(.01f, PlayerGestureMath.level(.2f, 150f, 200f, .01f))
+        assertEquals(1f, PlayerGestureMath.level(.7f, -100f, 200f))
+        assertEquals(.75f, PlayerGestureMath.level(.5f, -65f, 400f), .001f)
+        assertEquals(.25f, PlayerGestureMath.level(.5f, 65f, 400f), .001f)
+        assertEquals(.5f, PlayerGestureMath.level(.5f, 65f, 0f))
     }
 
     @Test
@@ -43,6 +74,7 @@ class PlayerGestureMathTest {
     @Test
     fun `signed seek labels stay compact`() {
         assertEquals("+0:10", PlayerGestureMath.formatSignedSeconds(10.2))
+        assertEquals("-0:01", PlayerGestureMath.formatSignedSeconds(-0.5))
         assertEquals("-1:05", PlayerGestureMath.formatSignedSeconds(-65.0))
         assertEquals("+1:01:01", PlayerGestureMath.formatSignedSeconds(3661.0))
     }

@@ -33,6 +33,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -59,7 +60,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var selectGeneration = 0
     private var isSeeking = false
     private var seekTarget = 0f
-    private var volumeBeforeMute = 1f
     private var playlistVisibleBeforeFs = true
     private var suppressChrome = false
     private var hideBarJob: Job? = null
@@ -73,9 +73,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var stackedSeekSeconds = 0
     private var lastDoubleTapZone: TapZone? = null
     private var savedRateBeforeBoost = 1f
-    private var gestureVolumeStart = 1f
-    private var gestureBrightnessStart = 0.55f
-    private var gestureSeekStartRatio = 0f
+    private var activeDrag: DragKind? = null
+    private var dragStartLevel = 0f
+    private var dragStartMs = 0L
+    private var dragDurationMs = 0L
     var requestEnterPip: (() -> Unit)? = null
 
     private val playerListener = object : Player.Listener {
@@ -97,7 +98,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _ui.update { it.copy(isPlaying = isPlaying) }
             if (isPlaying) {
                 scheduleHideChrome()
-            } else if (!_ui.value.isControlsLocked) {
+            } else if (!_ui.value.isControlsLocked && engine.player.value?.playWhenReady != true) {
+                // Buffering after a swipe should not bring back hidden controls.
                 showChrome(autoHide = false)
             }
         }
@@ -175,20 +177,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             preferences.favorites.collect { keys -> _ui.update { it.copy(favorites = keys) } }
         }
         viewModelScope.launch {
-            preferences.preferences.collect { value ->
-                volumeBeforeMute = value.volume.takeIf { it > 0f } ?: 1f
-                engine.volume = if (value.muted) 0f else value.volume
-                engine.setRate(value.playbackRate)
-                _ui.update {
-                    it.copy(
-                        autoPlay = value.autoPlay,
-                        volume = value.volume,
-                        isMuted = value.muted,
-                        playbackRate = value.playbackRate,
-                        videoFill = value.videoFill,
-                        screenBrightness = value.screenBrightness,
-                    )
-                }
+            // Subsequent writes originate here. Replaying them can rewind a newer gesture.
+            val value = preferences.preferences.first()
+            engine.volume = if (value.muted) 0f else value.volume
+            engine.setRate(value.playbackRate)
+            _ui.update {
+                it.copy(
+                    autoPlay = value.autoPlay,
+                    volume = value.volume,
+                    isMuted = value.muted,
+                    playbackRate = value.playbackRate,
+                    videoFill = value.videoFill,
+                    screenBrightness = value.screenBrightness,
+                )
             }
         }
         viewModelScope.launch {
@@ -312,6 +313,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun startItem(item: MediaItem, keepMini: Boolean = false) {
         startupCheck?.cancel()
+        endPlayerDrag(cancelled = true)
         isSeeking = false
         extractJob?.cancel()
         val generation = ++selectGeneration
@@ -570,32 +572,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         savePreferences()
     }
 
-    fun setVolume(value: Float) {
-        val vol = value.coerceIn(0f, 1f)
-        engine.volume = vol
-        _ui.update {
-            it.copy(
-                volume = vol,
-                isMuted = if (vol > 0f && it.isMuted) false else it.isMuted,
-            )
-        }
-        savePreferences()
-    }
-
-    fun nudgeVolume(delta: Float) {
-        setVolume(_ui.value.volume + delta)
-    }
-
     fun toggleMute() {
-        if (_ui.value.isMuted) {
-            _ui.update { it.copy(isMuted = false) }
-            engine.volume = volumeBeforeMute.coerceIn(0.05f, 1f)
-            _ui.update { it.copy(volume = volumeBeforeMute.coerceIn(0.05f, 1f), statusMessage = "已取消靜音") }
-        } else {
-            volumeBeforeMute = _ui.value.volume.takeIf { it > 0f } ?: 1f
-            engine.volume = 0f
-            _ui.update { it.copy(isMuted = true, statusMessage = "已靜音") }
-        }
+        val state = _ui.value
+        val muted = !state.isMuted
+        val level = state.volume.takeIf { it > 0f } ?: 1f
+        engine.volume = if (muted) 0f else level
+        _ui.update { it.copy(isMuted = muted, volume = level,
+            statusMessage = if (muted) "已靜音" else "已取消靜音") }
         savePreferences()
     }
 
@@ -692,6 +675,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _ui.update {
             it.copy(
                 isControlsLocked = locked,
+                gestureHud = GestureHud.Hidden,
                 isChromeVisible = !locked,
                 isControlBarVisible = !locked,
                 isPlaylistVisible = if (locked) false else it.isPlaylistVisible,
@@ -710,7 +694,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (lastDoubleTapZone != zone) stackedSeekSeconds = 0
         lastDoubleTapZone = zone
         stackedSeekSeconds += PlayerGestureMath.DOUBLE_TAP_STEP_SECONDS
-        seekRelative(if (zone == TapZone.Left) -10.0 else 10.0)
+        val step = PlayerGestureMath.DOUBLE_TAP_STEP_SECONDS.toDouble()
+        seekRelative(if (zone == TapZone.Left) -step else step)
         _ui.update { it.copy(gestureHud = GestureHud.DoubleTapSeek(zone, stackedSeekSeconds)) }
         stackResetJob?.cancel()
         stackResetJob = viewModelScope.launch {
@@ -737,60 +722,76 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (_ui.value.isAudioStage) showChrome() else scheduleHideChrome()
     }
 
-    fun beginVerticalGesture() {
+    fun beginPlayerDrag(kind: DragKind) {
+        val state = _ui.value
+        if (state.current?.isPlayable != true || state.isControlsLocked || state.isInPictureInPicture) return
+        if (kind == DragKind.Seek) {
+            dragDurationMs = engine.length
+            if (dragDurationMs <= 0 || engine.player.value?.isCurrentMediaItemSeekable != true) {
+                flash("目前無法跳轉播放進度")
+                return
+            }
+            dragStartMs = engine.time.coerceIn(0L, dragDurationMs)
+            beginSeek()
+        } else {
+            dragStartLevel = when {
+                kind == DragKind.Brightness -> state.screenBrightness
+                state.isMuted -> 0f
+                else -> state.volume
+            }
+        }
+        activeDrag = kind
+        hudClearJob?.cancel()
         hideBarJob?.cancel()
-        gestureVolumeStart = if (_ui.value.isMuted) 0f else _ui.value.volume
-        gestureBrightnessStart = _ui.value.screenBrightness
     }
 
-    fun applyVerticalGesture(kind: DragKind, dy: Float, height: Float, finished: Boolean) {
-        if (_ui.value.current == null || _ui.value.isControlsLocked) return
-        val adj = PlayerGestureMath.verticalAdjustment(dy, height)
-        when (kind) {
+    fun updatePlayerDrag(distance: Float, extent: Float) {
+        when (activeDrag) {
+            DragKind.Seek -> {
+                val target = PlayerGestureMath.seekPositionMs(dragStartMs, distance, extent, dragDurationMs)
+                scrubTo(target.toFloat() / dragDurationMs)
+                val preview = GestureHud.SeekPreview(target, (target - dragStartMs) / 1000.0, dragDurationMs)
+                _ui.update { it.copy(gestureHud = preview) }
+            }
             DragKind.Volume -> {
-                val vol = (gestureVolumeStart + adj).coerceIn(0f, 1f)
-                setVolume(vol)
-                _ui.update { it.copy(gestureHud = GestureHud.Volume(vol)) }
+                val level = PlayerGestureMath.level(dragStartLevel, distance, extent)
+                engine.volume = level
+                // Unmute to the level before the swipe, not the last near-silent frame.
+                _ui.update {
+                    val restore = dragStartLevel.takeIf { start -> start > 0f } ?: it.volume
+                    it.copy(
+                        volume = if (level == 0f) restore else level,
+                        isMuted = level == 0f,
+                        gestureHud = GestureHud.Volume(level),
+                    )
+                }
             }
             DragKind.Brightness -> {
-                val brightness = (gestureBrightnessStart + adj).coerceIn(0.01f, 1f)
-                _ui.update { it.copy(screenBrightness = brightness, gestureHud = GestureHud.Brightness(brightness)) }
+                val level = PlayerGestureMath.level(dragStartLevel, distance, extent, minimum = .01f)
+                _ui.update { it.copy(screenBrightness = level, gestureHud = GestureHud.Brightness(level)) }
             }
-            DragKind.Seek -> Unit
-        }
-        if (finished) {
-            if (kind == DragKind.Brightness) savePreferences()
-            scheduleClearHud(400) { it is GestureHud.Volume || it is GestureHud.Brightness }
-            scheduleHideChrome()
+            null -> Unit
         }
     }
 
-    fun beginSeekGesture() {
-        if (_ui.value.current?.isPlayable != true || _ui.value.isControlsLocked) return
-        hideBarJob?.cancel()
-        beginSeek()
-        gestureSeekStartRatio = _clock.value.progress
-    }
-
-    fun applySeekGesture(dx: Float, width: Float, finished: Boolean) {
-        if (!isSeeking || _ui.value.current?.isPlayable != true) {
-            if (finished) isSeeking = false
-            return
+    fun endPlayerDrag(cancelled: Boolean) {
+        val kind = activeDrag ?: return
+        activeDrag = null
+        if (kind == DragKind.Seek) {
+            if (cancelled) {
+                isSeeking = false
+                if (_ui.value.current != null) publishClockFromEngine()
+            } else {
+                endSeek()
+            }
+        } else {
+            // Levels are applied live. Persist only once, even for a long swipe.
+            savePreferences()
         }
-        val duration = engine.length.coerceAtLeast(_clock.value.durationMs)
-        val delta = PlayerGestureMath.seekDeltaSeconds(dx, width, duration / 1000.0)
-        val startMs = gestureSeekStartRatio * duration
-        val targetMs = (startMs + delta * 1000.0).coerceIn(0.0, duration.toDouble().coerceAtLeast(0.0))
-        val ratio = if (duration > 0) (targetMs / duration).toFloat() else 0f
-        scrubTo(ratio)
-        _ui.update {
-            it.copy(gestureHud = GestureHud.SeekPreview(targetMs.toLong(), delta, duration))
+        scheduleClearHud(if (cancelled) 0 else 700) {
+            it is GestureHud.SeekPreview || it is GestureHud.Volume || it is GestureHud.Brightness
         }
-        if (finished) {
-            endSeek()
-            scheduleClearHud(400) { hud -> hud is GestureHud.SeekPreview }
-            scheduleHideChrome()
-        }
+        scheduleHideChrome()
     }
 
     fun returnToLibrary() {
@@ -974,7 +975,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun scheduleHideChrome() {
         hideBarJob?.cancel()
-        if (_ui.value.isAudioStage || !_ui.value.isPlaying || _ui.value.isControlsLocked || isSeeking || _ui.value.isBoosting) return
+        if (_ui.value.isAudioStage || !_ui.value.isPlaying || _ui.value.isControlsLocked || isSeeking || activeDrag != null || _ui.value.isBoosting) return
         if (_ui.value.current == null) return
         hideBarJob = viewModelScope.launch {
             delay(3_000)
@@ -1118,6 +1119,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 current = item,
                 minimized = minimized,
+                gestureHud = GestureHud.Hidden,
                 loopStartMs = null,
                 loopEndMs = null,
                 localPlaybackError = null,

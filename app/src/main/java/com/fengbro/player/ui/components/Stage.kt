@@ -47,6 +47,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.fengbro.player.R
+import com.fengbro.player.core.gesture.DragKind
 import com.fengbro.player.core.gesture.TapZone
 import com.fengbro.player.core.layout.PlayerWindowSpec
 import com.fengbro.player.ui.PlaybackClock
@@ -73,10 +74,9 @@ fun PlayerStage(
     onDoubleTap: (TapZone) -> Unit,
     onLongPressStart: () -> Unit,
     onLongPressEnd: () -> Unit,
-    onSeekDragStart: () -> Unit,
-    onSeekDrag: (dx: Float, width: Float, finished: Boolean) -> Unit,
-    onVerticalDragStart: () -> Unit,
-    onVerticalDrag: (com.fengbro.player.core.gesture.DragKind, Float, Float, Boolean) -> Unit,
+    onDragStart: (DragKind) -> Unit,
+    onDrag: (Float, Float) -> Unit,
+    onDragEnd: (Boolean) -> Unit,
     gesturesEnabled: Boolean = true,
     contentEndInsetDp: Int = 0,
     modifier: Modifier = Modifier,
@@ -124,16 +124,16 @@ fun PlayerStage(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(end = contentEndInsetDp.dp)
                     .playerGestures(
-                        enabled = true,
+                        itemId = state.current.id,
                         onSingleTap = onToggleChrome,
                         onDoubleTap = onDoubleTap,
                         onLongPressStart = onLongPressStart,
                         onLongPressEnd = onLongPressEnd,
-                        onSeekDrag = onSeekDrag,
-                        onVerticalDrag = onVerticalDrag,
-                        onVerticalDragStart = onVerticalDragStart,
-                        onSeekDragStart = onSeekDragStart,
+                        onDragStart = onDragStart,
+                        onDrag = onDrag,
+                        onDragEnd = onDragEnd,
                     ),
             )
         }
