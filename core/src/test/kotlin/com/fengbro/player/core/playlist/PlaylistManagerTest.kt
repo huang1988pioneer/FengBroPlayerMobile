@@ -9,6 +9,19 @@ import org.junit.jupiter.api.Test
 
 class PlaylistManagerTest {
     @Test
+    fun `document ids that differ by case select distinct videos`() {
+        val manager = PlaylistManager()
+        val first = PlaylistManager.fromLocalPath("content://example.com/document/Clip.mp4")!!
+        val second = PlaylistManager.fromLocalPath("content://example.com/document/clip.mp4")!!
+        manager.importPrepared(listOf(first, second), selectFirst = true)
+        assertEquals(2, manager.size)
+        assertEquals(second, manager.findByIdentity(filePath = second.filePath))
+        val repeated = manager.importPrepared(listOf(second), selectFirst = true)
+        assertEquals(0, repeated.added)
+        assertEquals(second, repeated.shouldSelect)
+    }
+
+    @Test
     fun `stream paths and query values preserve case while host names ignore it`() {
         val manager = PlaylistManager()
         fun enqueue(url: String) = manager.addNetworkUrl(url, playImmediately = false)

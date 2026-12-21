@@ -47,7 +47,7 @@ class PlaylistManager {
 
     fun findByIdentity(filePath: String? = null, sourceUrl: String? = null): MediaItem? {
         if (!filePath.isNullOrBlank()) {
-            items.firstOrNull { it.filePath.equals(filePath, ignoreCase = true) }?.let { return it }
+            items.firstOrNull { it.filePath == filePath }?.let { return it }
         }
         if (!sourceUrl.isNullOrBlank()) {
             return items.firstOrNull { StreamUris.sameSource(it.sourceUrl, sourceUrl) }

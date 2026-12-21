@@ -11,6 +11,19 @@ import java.nio.file.Path
 
 class RecentStoreTest {
     @Test
+    fun `recent documents retain case sensitive ids after reopening`(@TempDir dir: Path) {
+        val file = File(dir.toFile(), "recent.json")
+        val store = RecentStore(file, maxEntries = 5)
+        val first = "content://example.com/document/Clip.mp4"
+        val second = "content://example.com/document/clip.mp4"
+        for (path in listOf(first, second, first)) {
+            store.record(PlaylistManager.fromLocalPath(path)!!)
+        }
+        val restored = RecentStore(file, maxEntries = 5).apply { load() }
+        assertEquals(listOf(first, second), restored.snapshot.map { it.filePath })
+    }
+
+    @Test
     fun `metadata stays with the matching stream after reload`(@TempDir dir: Path) {
         val file = File(dir.toFile(), "streams.json")
         val store = RecentStore(file, maxEntries = 5)

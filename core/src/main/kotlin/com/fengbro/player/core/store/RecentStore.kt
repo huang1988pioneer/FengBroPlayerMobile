@@ -82,7 +82,7 @@ class RecentStore(
         if (other.filePath.isNullOrBlank() && !other.sourceUrl.isNullOrBlank()) {
             filePath.isNullOrBlank() && StreamUris.sameSource(sourceUrl, other.sourceUrl)
         } else {
-            key.equals(other.key, ignoreCase = true)
+            key == other.key
         }
 
     fun recordEntry(entry: RecentPlayEntry): Boolean {

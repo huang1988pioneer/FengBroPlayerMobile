@@ -14,8 +14,8 @@ android {
         applicationId = "com.fengbro.player"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
-        versionName = "1.4.11"
+        versionCode = 23
+        versionName = "1.4.12"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
