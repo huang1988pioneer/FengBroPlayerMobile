@@ -4,6 +4,7 @@ GitHub 儲存庫為 https://github.com/huang1988pioneer/FengBroPlayerMobile ，�
 
 ## 自動編譯、提交與推送
 
+- 每次新建自動 Release（包含重新發行）在建置前先執行 `python3 scripts/prepare-release.py`，自動將 versionName 末段和 versionCode 各加一，並將 app/build.gradle.kts 納入同次提交。核對兩者都高於上一次公開版本，並確認 APK 內版本一致才發布。已提交的同一次發行若只重試推送或上傳，沿用該提交的版本。
 - 每次完成修改後，自動檢查差異並執行 `bash gradlew :core:test :app:assembleDebug :app:assembleRelease`，產生 Release APK。測試或編譯失敗時先修復並重新驗證，未通過不得發布。
 - 驗證通過後，自動將本次任務相關檔案加入暫存區，檢查 `git diff --cached --check`，再以簡短明確的訊息執行 `git commit`。
 - 保留其他未提交的工作。不要提交 APK、金鑰、local.properties 或本機 SDK。
