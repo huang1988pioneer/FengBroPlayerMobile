@@ -189,6 +189,7 @@ class PlaylistManager {
             coverHue = if (kind == MediaKind.Audio) 210 else 195,
             format = format,
         )
+        endCollection()
         if (playImmediately) items.add(0, item) else items.add(item)
         reindex()
         return NetworkAddResult(

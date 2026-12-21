@@ -9,6 +9,23 @@ import org.junit.jupiter.api.Test
 
 class PlaylistManagerTest {
     @Test
+    fun `queueing a new stream makes it reachable after folder playback`() {
+        val manager = PlaylistManager()
+        val clip = PlaylistManager.fromLocalPath("/folder/clip.mp4")!!
+        manager.prioritize(listOf(clip))
+        val url = "https://example.com/live.m3u8"
+        val queued = manager.addNetworkUrl(url, playImmediately = false)
+        val stream = requireNotNull(queued.item)
+        assertNull(queued.shouldSelect)
+        assertEquals(stream, manager.findPlayable(0, 1))
+
+        manager.prioritize(listOf(clip))
+        assertTrue(manager.addNetworkUrl(url, playImmediately = false).alreadyExisted)
+        assertEquals(clip, manager.findPlayable(0, 1))
+        assertEquals(2, manager.size)
+    }
+
+    @Test
     fun `enqueueing a duplicate preserves folder playback until a new item is added`() {
         val manager = PlaylistManager()
         val first = PlaylistManager.fromLocalPath("/folder/a.mp4")!!
