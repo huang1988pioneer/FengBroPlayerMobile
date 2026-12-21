@@ -22,6 +22,13 @@ object StreamUris {
         return parsed
     }
 
+    fun sameSource(candidate: String?, source: String): Boolean {
+        if (candidate.isNullOrBlank()) return false
+        if (candidate == source) return true
+        val target = tryNormalize(source) ?: return false
+        return tryNormalize(candidate) == target
+    }
+
     fun needsExtraction(url: String?): Boolean {
         val uri = tryNormalize(url) ?: return false
         return needsExtraction(uri)

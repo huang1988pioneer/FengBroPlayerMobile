@@ -11,6 +11,19 @@ import java.nio.file.Path
 
 class RecentStoreTest {
     @Test
+    fun `metadata stays with the matching stream after reload`(@TempDir dir: Path) {
+        val file = File(dir.toFile(), "streams.json")
+        val store = RecentStore(file, maxEntries = 5)
+        store.recordUrl("https://example.com/Clip?id=A", "first")
+        store.recordUrl("https://example.com/clip?id=A", "second")
+        store.recordUrl("https://example.com/Clip?id=a", "third")
+        store.updateMetadata("https://EXAMPLE.com/Clip?id=A", "updated", "03:00", "author")
+        val restored = RecentStore(file, maxEntries = 5).apply { load() }
+        assertEquals(listOf("third", "second", "updated"), restored.snapshot.map { it.title })
+        assertEquals(listOf("--:--", "--:--", "03:00"), restored.snapshot.map { it.duration })
+    }
+
+    @Test
     fun `records newest first and de-duplicates`(@TempDir dir: Path) {
         val file = File(dir.toFile(), "recent.json")
         val store = RecentStore(file, maxEntries = 3)

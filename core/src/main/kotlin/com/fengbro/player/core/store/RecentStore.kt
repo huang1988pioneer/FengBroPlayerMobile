@@ -78,9 +78,16 @@ class RecentStore(
         )
     }
 
+    private fun RecentPlayEntry.matches(other: RecentPlayEntry): Boolean =
+        if (other.filePath.isNullOrBlank() && !other.sourceUrl.isNullOrBlank()) {
+            filePath.isNullOrBlank() && StreamUris.sameSource(sourceUrl, other.sourceUrl)
+        } else {
+            key.equals(other.key, ignoreCase = true)
+        }
+
     fun recordEntry(entry: RecentPlayEntry): Boolean {
         load()
-        if (items.isNotEmpty() && items[0].key.equals(entry.key, ignoreCase = true)) {
+        if (items.isNotEmpty() && items[0].matches(entry)) {
             items[0].playedAtUtc = Instant.now()
             items[0].title = entry.title
             if (entry.subtitle.isNotBlank()) items[0].subtitle = entry.subtitle
@@ -88,7 +95,7 @@ class RecentStore(
             save()
             return true
         }
-        items.removeAll { it.key.equals(entry.key, ignoreCase = true) }
+        items.removeAll { it.matches(entry) }
         items.add(0, entry.copy(playedAtUtc = Instant.now()))
         while (items.size > maxEntries) items.removeAt(items.lastIndex)
         save()
@@ -97,7 +104,7 @@ class RecentStore(
 
     fun updateMetadata(sourceUrl: String, title: String, duration: String?, uploader: String?) {
         load()
-        items.filter { it.sourceUrl.equals(sourceUrl, ignoreCase = true) }.forEach { entry ->
+        items.filter { StreamUris.sameSource(it.sourceUrl, sourceUrl) }.forEach { entry ->
             entry.title = title
             if (!uploader.isNullOrBlank()) entry.subtitle = uploader
             if (!duration.isNullOrBlank()) entry.duration = duration

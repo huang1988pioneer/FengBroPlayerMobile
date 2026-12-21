@@ -1170,7 +1170,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun applyNetworkMetadata(sourceUrl: String, title: String, duration: String?, uploader: String?) {
-        playlist.snapshot.filter { it.sourceUrl.equals(sourceUrl, ignoreCase = true) }.forEach { item ->
+        playlist.snapshot.filter { StreamUris.sameSource(it.sourceUrl, sourceUrl) }.forEach { item ->
             item.title = title
             if (!uploader.isNullOrBlank()) item.subtitle = uploader
             if (!duration.isNullOrBlank()) item.duration = duration
@@ -1179,11 +1179,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         persistPlaylist()
         _ui.update { state ->
             val current = state.current
-            val nextTitle = if (current?.sourceUrl.equals(sourceUrl, ignoreCase = true)) {
-                "$title — ${appName()}"
-            } else {
-                state.windowTitle
-            }
+            if (!StreamUris.sameSource(current?.sourceUrl, sourceUrl)) return@update publishLists(state)
+            val nextTitle = "$title — ${appName()}"
             publishLists(
                 state.copy(
                     windowTitle = nextTitle,
