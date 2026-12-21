@@ -9,6 +9,28 @@ import org.junit.jupiter.api.Test
 
 class PlaylistManagerTest {
     @Test
+    fun `enqueueing a duplicate preserves folder playback until a new item is added`() {
+        val manager = PlaylistManager()
+        val first = PlaylistManager.fromLocalPath("/folder/a.mp4")!!
+        val last = PlaylistManager.fromLocalPath("/folder/b.mp4")!!
+        val other = PlaylistManager.fromLocalPath("/other/c.mp4")!!
+        manager.add(other)
+        manager.prioritize(listOf(first, last))
+
+        val duplicate = manager.importPrepared(listOf(first.copy(id = "scan")), selectFirst = false)
+        assertEquals(0, duplicate.added)
+        assertNull(duplicate.shouldSelect)
+        assertEquals("已在播放清單中", duplicate.statusMessage)
+        assertEquals(first, manager.findPlayable(1, 1))
+        assertEquals(last, manager.findPlayable(0, -1))
+
+        val extra = PlaylistManager.fromLocalPath("/other/d.mp4")!!
+        manager.importPrepared(listOf(first, extra), selectFirst = false)
+        assertEquals(other, manager.findPlayable(1, 1))
+        assertEquals(extra, manager.findPlayable(0, -1))
+    }
+
+    @Test
     fun `document ids that differ by case select distinct videos`() {
         val manager = PlaylistManager()
         val first = PlaylistManager.fromLocalPath("content://example.com/document/Clip.mp4")!!

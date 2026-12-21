@@ -110,7 +110,6 @@ class PlaylistManager {
     }
 
     fun importPrepared(newItems: List<MediaItem>, selectFirst: Boolean): ImportResult {
-        if (newItems.isNotEmpty()) endCollection()
         var added = 0
         var firstNewPlayable: MediaItem? = null
         var firstExisting: MediaItem? = null
@@ -131,10 +130,12 @@ class PlaylistManager {
             added == 0 && firstExisting != null && selectFirst -> firstExisting
             else -> null
         }
+        if (added > 0 || shouldSelect != null) endCollection()
         val status = when {
             firstNewPlayable != null && selectFirst -> "已加入 $added 個媒體檔案"
             !selectFirst && added > 0 -> "已加入 $added 個項目，等待播放"
             added == 0 && firstExisting != null && selectFirst -> "切換播放：${firstExisting.title}"
+            firstExisting != null && !selectFirst -> "已在播放清單中"
             added == 0 && newItems.isNotEmpty() -> "未辨識到可支援的媒體格式"
             else -> "未加入新檔案（可能重複）"
         }
