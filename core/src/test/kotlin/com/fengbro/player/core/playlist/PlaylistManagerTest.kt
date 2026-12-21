@@ -9,6 +9,17 @@ import org.junit.jupiter.api.Test
 
 class PlaylistManagerTest {
     @Test
+    fun `stream paths and query values preserve case while host names ignore it`() {
+        val manager = PlaylistManager()
+        fun enqueue(url: String) = manager.addNetworkUrl(url, playImmediately = false)
+        val first = enqueue("https://example.com/Clip.mp4?id=A")
+        assertEquals(false, enqueue("https://example.com/clip.mp4?id=A").alreadyExisted)
+        assertEquals(false, enqueue("https://example.com/Clip.mp4?id=a").alreadyExisted)
+        assertEquals(first.item, enqueue("https://EXAMPLE.com/Clip.mp4?id=A").item)
+        assertEquals(3, manager.size)
+    }
+
+    @Test
     fun `clearing a folder releases its playback scope when reopening all videos`() {
         val manager = PlaylistManager()
         val a = PlaylistManager.fromLocalPath("/one/a.mp4")!!

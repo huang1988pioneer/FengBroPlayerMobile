@@ -50,7 +50,11 @@ class PlaylistManager {
             items.firstOrNull { it.filePath.equals(filePath, ignoreCase = true) }?.let { return it }
         }
         if (!sourceUrl.isNullOrBlank()) {
-            items.firstOrNull { it.sourceUrl.equals(sourceUrl, ignoreCase = true) }?.let { return it }
+            val target = StreamUris.tryNormalize(sourceUrl)
+            return items.firstOrNull { item ->
+                item.sourceUrl == sourceUrl ||
+                    (target != null && item.sourceUrl?.let(StreamUris::tryNormalize) == target)
+            }
         }
         return null
     }
